@@ -585,14 +585,15 @@ const CreateInterviewForm = ({
         {/* 카테고리 소개 */}
         <div className="flex flex-col gap-11 rounded-[20px] border border-border bg-bg-elevated px-6 py-8 sm:px-[30px] sm:py-10">
           <div className="flex flex-col items-center gap-5 sm:flex-row">
-            <div className="flex size-[108px] shrink-0 items-end justify-center overflow-hidden rounded-[30px] bg-primary-1">
+            {/* 카테고리 이미지는 서버(image_url)가 준다. 높이 84px 기준으로 가운데 둔다 */}
+            <div className="flex size-[108px] shrink-0 items-center justify-center overflow-hidden rounded-[30px] bg-primary-1">
               <Image
                 src={selectedCategory.image_url}
                 alt={selectedCategory.title}
-                width={86}
-                height={105}
+                width={92}
+                height={84}
                 priority
-                className="h-[105px] w-[86px] object-contain"
+                className="h-[84px] w-auto max-w-[92px] object-contain"
               />
             </div>
             <div className="flex flex-1 flex-col gap-2.5 text-center sm:text-left">

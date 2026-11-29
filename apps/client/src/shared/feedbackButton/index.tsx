@@ -11,20 +11,20 @@ const FeedbackButton = () => {
     return null;
   }
 
-  // 이미지 모서리에 회색 배경이 있어서 원으로 잘라 보여준다(Figma 1198:2468)
+  // 배경이 투명한 캐릭터 이미지라서 원으로 자르지 않고 그림자만 준다(Figma 1198:2468)
   return (
     <button
       type="button"
       onClick={handleFeedbackButtonClick}
       aria-label="문의하기"
-      className="fixed bottom-5 right-5 z-50 size-15 cursor-pointer overflow-hidden rounded-full shadow-lg transition-transform hover:scale-105 animate-bounce"
+      className="fixed bottom-5 right-5 z-50 cursor-pointer drop-shadow-lg transition-transform hover:scale-105 animate-bounce"
     >
       <Image
         src="/kokobot/inquiry.png"
         alt=""
-        width={60}
-        height={54}
-        className="size-full object-cover"
+        width={62}
+        height={64}
+        className="h-16 w-auto"
       />
     </button>
   );
