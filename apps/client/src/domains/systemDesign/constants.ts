@@ -1,6 +1,10 @@
-/** 설계 단계 최대 3 + 심화 단계 최대 3. 질문 1개당 TEXT 토큰 1개 */
+/** 설계 단계 최대 3 + 심화 단계 최대 3. 답변 1개당 TEXT 토큰 1개 */
 export const SYSTEM_DESIGN_MAX_QUESTION_COUNT: number = 6;
+/** 역질문도 1개당 TEXT 토큰 1개 */
 export const SYSTEM_DESIGN_MAX_REQUIREMENT_QUESTION_COUNT: number = 5;
+/** 역질문과 답변을 모두 채웠을 때 쓰는 토큰 수 */
+export const SYSTEM_DESIGN_MAX_TOKEN_COUNT: number =
+  SYSTEM_DESIGN_MAX_QUESTION_COUNT + SYSTEM_DESIGN_MAX_REQUIREMENT_QUESTION_COUNT;
 export const SYSTEM_DESIGN_ESTIMATED_MINUTES: number = 40;
 
 /**
