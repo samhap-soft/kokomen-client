@@ -13,7 +13,7 @@ import { MyProfileIcon } from "../icon";
  *   bar       1182x70 · padding 12/32 · radius full · surface/neutral · shadow/base
  *   menu      좌우 묶음 사이 gap 20
  *   menu list gap 12 · 좌우 padding 8
- *   logo      136x46
+ *   logo      100x36 (캐릭터 마크 32x36 + 워드마크 63x21, gap 5)
  *   menu item padding 8/10 · gap 10 · base/medium(16/24) · onsurface/neutral
  *             hover 에서 orange/100 배경 + radius 8
  *   profile   icon_my_profile 42px · primary/600

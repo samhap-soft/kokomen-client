@@ -5,13 +5,13 @@ import {
   User as UserIcon,
   X
 } from "lucide-react";
-import Image from "next/image";
 import Link from "next/link";
 import React, { JSX, useEffect, useRef, useState } from "react";
 import { Button, Gnb, GnbMenuItem, GnbProfileButton } from "@kokomen/ui";
 import { useLogout } from "@/hooks/useLogout";
 import { UserInfo } from "@kokomen/types";
 import useExtendedRouter from "@/hooks/useExtendedRouter";
+import BrandLogo from "./brandLogo";
 
 interface HeaderProps {
   user: UserInfo | null;
@@ -279,13 +279,7 @@ const Header = ({ user }: HeaderProps): JSX.Element => {
         <Gnb
           logo={
             <Link href="/" className="flex items-center">
-              <Image
-                src="/logo.svg"
-                alt="꼬꼬면 로고"
-                width={136}
-                height={46}
-                priority
-              />
+              <BrandLogo />
             </Link>
           }
           profile={<DesktopProfileDropdown user={user} />}
@@ -313,14 +307,7 @@ const Header = ({ user }: HeaderProps): JSX.Element => {
             href="/"
             className="flex items-center transition-transform duration-200 hover:scale-105"
           >
-            <Image
-              src="/logo.svg"
-              alt="꼬꼬면 로고"
-              width={160}
-              height={40}
-              priority
-              className="h-10 w-auto"
-            />
+            <BrandLogo />
           </Link>
           <MobileProfileDropdown user={user} />
         </div>
