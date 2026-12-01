@@ -152,7 +152,7 @@ export default function RankPage({
                     src="/rank/podium.png"
                     alt="1위, 2위, 3위 시상대에 선 꼬꼬면 캐릭터"
                     width={954}
-                    height={813}
+                    height={783}
                     priority
                     sizes="(min-width: 1024px) 477px, 400px"
                     className="h-auto w-full"

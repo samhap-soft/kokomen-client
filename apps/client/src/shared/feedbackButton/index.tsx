@@ -1,4 +1,3 @@
-import { Button } from "@kokomen/ui";
 import Image from "next/image";
 import { useRouter } from "next/router";
 
@@ -12,20 +11,23 @@ const FeedbackButton = () => {
     return null;
   }
 
+  // Figma 1198:2468 의 부모 FAB(60px 원): yellow/600 → red/200 그라데이션 위에
+  // 캐릭터(62x64)를 6px 아래로 내려 두고 원 밖은 자른다
   return (
-    <Button
+    <button
+      type="button"
       onClick={handleFeedbackButtonClick}
-      className="fixed bottom-5 right-5 z-50 w-15 h-15 bg-orange-3 hover:bg-orange-5 animate-bounce"
-      round
+      aria-label="문의하기"
+      className="fixed bottom-5 right-5 z-50 size-15 cursor-pointer overflow-hidden rounded-full bg-linear-[125deg] from-yellow-6 from-0% to-red-2 to-89% shadow-[0_2px_4px_rgba(89,89,89,0.36)] transition-transform hover:scale-105 animate-bounce"
     >
       <Image
-        src="/hurray.svg"
-        alt="feedback"
-        width={20}
-        height={20}
-        className="absolute top-0 left-0 w-full"
+        src="/kokobot/inquiry.png"
+        alt=""
+        width={62}
+        height={64}
+        className="absolute top-1.5 left-[-0.5px] h-16 w-[62px] max-w-none"
       />
-    </Button>
+    </button>
   );
 };
 
