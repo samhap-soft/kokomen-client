@@ -4,6 +4,35 @@ import { JSX, ReactNode } from "react";
 import { buttonVariants, ChevronRightIcon } from "@kokomen/ui";
 import { captureButtonEvent } from "@/utils/analytics";
 
+const CardText = ({
+  title,
+  description
+}: {
+  title: string;
+  description: ReactNode;
+}): JSX.Element => (
+  <div className="relative z-10 flex flex-col gap-4 text-text-primary">
+    <p className="text-[28px] leading-9 font-bold lg:text-4xl">{title}</p>
+    <p className="max-w-[60%] text-lg font-medium sm:max-w-none lg:text-xl">
+      {description}
+    </p>
+  </div>
+);
+
+/** 카드 전체가 링크라서 버튼 모양의 라벨만 그린다(링크 안 버튼 중첩 방지). */
+const StartLabel = (): JSX.Element => (
+  <span
+    className={buttonVariants({
+      variant: "primary",
+      size: "small",
+      className: "relative z-10"
+    })}
+  >
+    시작하기
+    <ChevronRightIcon />
+  </span>
+);
+
 /** Figma: 홈 / Frame 4 (1252:4416) · 서류 분석 · 모의 면접 진입 카드 */
 const ServiceCards = (): JSX.Element => (
   <section className="bg-orange-1 px-4 py-[60px]">
@@ -61,35 +90,6 @@ const ServiceCards = (): JSX.Element => (
       </Link>
     </div>
   </section>
-);
-
-const CardText = ({
-  title,
-  description
-}: {
-  title: string;
-  description: ReactNode;
-}): JSX.Element => (
-  <div className="relative z-10 flex flex-col gap-4 text-text-primary">
-    <p className="text-[28px] leading-9 font-bold lg:text-4xl">{title}</p>
-    <p className="max-w-[60%] text-lg font-medium sm:max-w-none lg:text-xl">
-      {description}
-    </p>
-  </div>
-);
-
-/** 카드 전체가 링크라서 버튼 모양의 라벨만 그린다(링크 안 버튼 중첩 방지). */
-const StartLabel = (): JSX.Element => (
-  <span
-    className={buttonVariants({
-      variant: "primary",
-      size: "small",
-      className: "relative z-10"
-    })}
-  >
-    시작하기
-    <ChevronRightIcon />
-  </span>
 );
 
 export default ServiceCards;

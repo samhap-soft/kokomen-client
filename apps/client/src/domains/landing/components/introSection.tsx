@@ -1,6 +1,6 @@
 import { JSX } from "react";
 
-const PREPARATION_STEPS = ["01  서류 점검", "02  실전 연습", "03  답변 보완"];
+const PREPARATION_STEPS: string[] = ["01  서류 점검", "02  실전 연습", "03  답변 보완"];
 
 /** Figma: 홈 / 면접 준비 흐름 (1252:4430) */
 const IntroSection = (): JSX.Element => (
