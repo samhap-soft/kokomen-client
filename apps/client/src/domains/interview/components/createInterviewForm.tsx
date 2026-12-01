@@ -42,7 +42,8 @@ import {
   IS_SYSTEM_DESIGN_AVAILABLE,
   SYSTEM_DESIGN_ESTIMATED_MINUTES,
   SYSTEM_DESIGN_MAX_QUESTION_COUNT,
-  SYSTEM_DESIGN_MAX_REQUIREMENT_QUESTION_COUNT
+  SYSTEM_DESIGN_MAX_REQUIREMENT_QUESTION_COUNT,
+  SYSTEM_DESIGN_MAX_TOKEN_COUNT
 } from "@/domains/systemDesign/constants";
 
 /** 코드 리뷰는 기획만 있고 아직 만들지 않았다 */
@@ -198,7 +199,7 @@ const SystemDesignIntro = (): JSX.Element => (
       {[
         {
           title: "요구사항 확인",
-          description: `트래픽 · 데이터 크기 같은 조건을 최대 ${SYSTEM_DESIGN_MAX_REQUIREMENT_QUESTION_COUNT}번 물어봐요. 역질문은 토큰을 쓰지 않아요.`
+          description: `트래픽 · 데이터 크기 같은 조건을 최대 ${SYSTEM_DESIGN_MAX_REQUIREMENT_QUESTION_COUNT}번 물어봐요. 역질문 1개당 토큰 1개를 써요.`
         },
         {
           title: "개략 설계",
@@ -249,7 +250,7 @@ const InterviewStartModal = ({
   const effectiveType: InterviewMode =
     isLiveCoding || isSystemDesign ? "TEXT" : interviewType;
   const requiredToken = isSystemDesign
-    ? SYSTEM_DESIGN_MAX_QUESTION_COUNT
+    ? SYSTEM_DESIGN_MAX_TOKEN_COUNT
     : effectiveType === "VOICE"
       ? questionCount * 2
       : questionCount;
@@ -290,8 +291,8 @@ const InterviewStartModal = ({
           {isSystemDesign ? (
             <ul className="text-sm text-text-description space-y-1 ml-5">
               <li>• 텍스트와 다이어그램으로만 진행됩니다</li>
-              <li>• 질문은 최대 {SYSTEM_DESIGN_MAX_QUESTION_COUNT}개이고, 실제로 받은 질문 수만큼만 토큰이 차감됩니다</li>
-              <li>• 요구사항 단계의 역질문은 토큰을 쓰지 않습니다</li>
+              <li>• 답변은 최대 {SYSTEM_DESIGN_MAX_QUESTION_COUNT}개이고, 제출할 때마다 토큰 1개가 차감됩니다</li>
+              <li>• 요구사항 단계의 역질문도 1개당 토큰 1개가 차감됩니다(최대 {SYSTEM_DESIGN_MAX_REQUIREMENT_QUESTION_COUNT}개)</li>
             </ul>
           ) : (
             <ul className="text-sm text-text-description space-y-1 ml-5">
@@ -623,7 +624,7 @@ const CreateInterviewForm = ({
             <dt>사용 토큰</dt>
             <dd>
               {isSystemDesign
-                ? `최대 ${SYSTEM_DESIGN_MAX_QUESTION_COUNT}개 (진행한 질문 수만큼)`
+                ? `최대 ${SYSTEM_DESIGN_MAX_TOKEN_COUNT}개 (역질문 + 답변 수만큼)`
                 : `${requiredToken}개`}
             </dd>
           </div>
