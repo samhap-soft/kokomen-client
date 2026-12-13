@@ -9,7 +9,7 @@ import type {
 import type { CodeReviewProblemData } from "@/mocks/fixtures/codeReview";
 
 /**
- * 코드 리뷰 목의 판정 규칙. 실제 서버는 LLM 이 코멘트별 판정을 하고, 서버가 같은 등급 규칙으로 계산한다.
+ * 코드 리뷰 목의 판정 규칙이다. 실제 서버는 LLM 이 코멘트별 판정을 하고, 서버가 같은 등급 규칙으로 계산한다.
  * 목은 LLM 대신 코멘트의 줄 범위만 보고 판정한다. 총평은 판정에 쓰지 않는다.
  */
 
@@ -22,18 +22,18 @@ type Reference = {
   line_range: LineRange;
   verdict: CommentVerdict;
   reason: string;
-  /** MATCHED 일 때 연결되는 핵심 포인트 */
+  /** MATCHED 일 때 연결되는 핵심 포인트의 id 이다 */
   point_id: number | null;
 };
 
 const countLines = ({ start_line, end_line }: LineRange): number =>
   end_line - start_line + 1;
 
-/** outer 가 inner 의 모든 줄을 포함하는지 */
+/** outer 가 inner 의 모든 줄을 포함하는지 확인한다 */
 const covers = (outer: LineRange, inner: LineRange): boolean =>
   outer.start_line <= inner.start_line && inner.end_line <= outer.end_line;
 
-/** 겹치는 줄 수를 두 범위의 합집합 줄 수로 나눈 값. 같은 범위면 1, 겹치지 않으면 0 이다 */
+/** 겹치는 줄 수를 두 범위의 합집합 줄 수로 나눈 값이다. 같은 범위면 1, 겹치지 않으면 0 이다 */
 const similarity = (a: LineRange, b: LineRange): number => {
   const shared =
     Math.min(a.end_line, b.end_line) - Math.max(a.start_line, b.start_line) + 1;

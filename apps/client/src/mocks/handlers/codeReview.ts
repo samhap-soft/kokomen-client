@@ -20,7 +20,7 @@ import { evaluateReview, rankFollowUpAnswer } from "@/mocks/codeReviewJudge";
 import { CODE_REVIEW_PROBLEM } from "@/mocks/fixtures/codeReview";
 
 /**
- * 코드 리뷰 면접 MSW 목 (API 초안).
+ * 코드 리뷰 면접 MSW 목이다(API 초안).
  *
  * 브라우저에서는 NEXT_PUBLIC_API_MOCKING=enabled 일 때만 켜진다(src/mocks/browser.ts).
  * jest 에서는 server.use(...codeReviewHandlers) 로 같은 핸들러를 쓴다.
@@ -60,7 +60,7 @@ const FOLLOW_UP_FEEDBACK: Record<AnswerScore, string> = {
  */
 type Evaluable = { poll_count: number; will_fail: boolean };
 type Submitted<T> = T & Evaluable;
-/** 평가가 끝나지 않은 제출의 상태. 폴링 응답의 proceed_state 와 같은 값이다 */
+/** 평가가 끝나지 않은 제출의 상태이다. 폴링 응답의 proceed_state 와 같은 값이다 */
 type Unfinished = Exclude<CodeReviewAnswerProceedState, "NONE">;
 
 type MockReview = Submitted<CodeReviewSubmittedReview>;
@@ -73,7 +73,7 @@ type MockState = {
 };
 
 /**
- * 리뷰 작성 중 → 리뷰 평가 중 → 꼬리질문 → 끝. 단계마다 쓰는 값만 갖는다.
+ * 면접은 리뷰 작성 중, 리뷰 평가 중, 꼬리질문, 끝 순서로 진행한다. 단계마다 쓰는 값만 갖는다.
  * 평가에 실패한 리뷰는 REVIEW_EVALUATING 에, 실패한 답변은 FOLLOW_UP 에 머물러서 같은 내용을 다시 제출할 수 있다.
  */
 type Phase =
@@ -83,7 +83,7 @@ type Phase =
       name: "FOLLOW_UP";
       review: MockReview;
       question_id: number;
-      /** 현재 질문에 제출한 답변의 상태. 제출한 답변이 없으면 NONE 이다 */
+      /** 현재 질문에 제출한 답변의 상태이며, 제출한 답변이 없으면 NONE 이다 */
       answer_state: CodeReviewAnswerProceedState;
     }
   | { name: "FINISHED"; review: MockReview };
@@ -120,7 +120,7 @@ export const resetCodeReviewMock = (): void => {
   try {
     sessionStorage.removeItem(STORAGE_KEY);
   } catch {
-    // 무시
+    // 무시한다
   }
 };
 
@@ -135,7 +135,7 @@ const evaluationOf = ({
 const isCompleted = (item: Evaluable): boolean =>
   evaluationOf(item) === "COMPLETED";
 
-/** 제출한 답변이 없거나 평가가 끝났으면 NONE 이다 */
+/** 제출한 답변이 없거나 평가가 끝났으면 NONE 으로 바꾼다 */
 const answerStateOf = (item: Evaluable | undefined): CodeReviewAnswerProceedState => {
   const evaluation = item ? evaluationOf(item) : "COMPLETED";
   return evaluation === "COMPLETED" ? "NONE" : evaluation;

@@ -38,7 +38,7 @@ import type {
 const CODE_LINE_COUNT = 63;
 const BASE_URL = `${process.env.NEXT_PUBLIC_API_BASE_URL}/interviews/code-review`;
 
-/** 예시 문제 문서 7절의 지원자 리뷰. 제출 순서를 섞어서 comment_id 와 정렬이 따로 움직이게 한다 */
+/** 예시 문제 문서 7절의 지원자 리뷰이다. 제출 순서를 섞어서 comment_id 와 정렬이 따로 움직이게 한다 */
 const EXAMPLE_REVIEW: CodeReviewSubmitRequest = {
   comments: [
     { start_line: 49, end_line: 53, body: "50000, 3000은 상수로 빼 주세요. totalPrice -= 0은 지워도 될 것 같습니다." },
@@ -538,7 +538,7 @@ describe("코드 리뷰 면접 목", () => {
       ]);
 
       expect(responses.map(({ status }) => status).sort()).toEqual([202, 409]);
-      // 리뷰 1개 + 답변 1개. 겹친 요청이 답변을 한 번 더 쌓지 않는다
+      // 리뷰 1개와 답변 1개만 제출된 것으로 센다. 겹친 요청이 답변을 한 번 더 쌓지 않는다
       expect((await call("GET", `/${id}`)).data).toMatchObject({ cur_question_count: 2 });
     });
 
@@ -622,7 +622,7 @@ describe("코드 리뷰 면접 목", () => {
 });
 
 describe("리뷰 등급 계산", () => {
-  // [핵심 포인트 수, 찾은 수, 추가로 유효한 지적 수, 기대 등급] (명세 4절 표와 가산점 규칙)
+  // 각 행은 [핵심 포인트 수, 찾은 수, 추가로 유효한 지적 수, 기대 등급] 이고, 명세 4절 표와 가산점 규칙을 따른다
   it.each([
     [3, 0, 0, "F"],
     [3, 0, 1, "D"],

@@ -7,27 +7,27 @@ import type {
 } from "@kokomen/types";
 
 /**
- * 코드 리뷰 면접 목 데이터. 백엔드가 운영자 등록 데이터(문제 · 핵심 포인트)를
+ * 코드 리뷰 면접 목 데이터이다. 백엔드가 운영자 등록 데이터(문제 · 핵심 포인트)를
  * 주기 전까지 화면을 확인하는 데만 쓴다. 문제는 "코드 리뷰 예시 문제 - 주문 생성 API" 기획 문서와 같다.
  */
 
-/** 핵심 포인트가 아닌 줄의 기대 판정. 코멘트가 이 범위와 가장 비슷하면 이 판정을 받는다 */
+/** 핵심 포인트가 아닌 줄의 기대 판정이다. 코멘트가 이 범위와 가장 비슷하면 이 판정을 받는다 */
 export type LineVerdict = {
   line_range: LineRange;
   verdict: Exclude<CommentVerdict, "MATCHED">;
-  /** 리포트에서 사용자에게 보이는 이유 */
+  /** 리포트에서 사용자에게 보이는 이유이다 */
   reason: string;
 };
 
 export type CodeReviewProblemData = {
   difficulty: CodeReviewDifficulty;
-  /** 지원자에게 보이는 부분 */
+  /** 지원자에게 보이는 부분이다 */
   problem: CodeReviewProblem;
   /** 면접이 끝나기 전에는 응답에 넣지 않는다. 목 판정에서는 line_range 가 있는 항목만 쓴다 */
   core_points: CorePoint[];
   difficulty_comment: string;
   line_verdicts: LineVerdict[];
-  /** 꼬리질문. 실제 서버는 놓친 핵심 포인트를 우선으로 만들지만, 목은 이 순서로 고정한다 */
+  /** 꼬리질문 목록이다. 실제 서버는 놓친 핵심 포인트를 우선으로 만들지만, 목은 이 순서로 고정한다 */
   follow_up_questions: string[];
 };
 

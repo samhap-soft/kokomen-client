@@ -11,7 +11,7 @@ import {
 } from "@kokomen/types";
 
 /**
- * 코드 리뷰 면접 API. 명세는 백엔드 작업 전의 초안이다(타입: @kokomen/types 의 interviews/codeReview.ts).
+ * 코드 리뷰 면접 API 모듈이다. 명세는 백엔드 작업 전에 만든 초안이다(타입: @kokomen/types 의 interviews/codeReview.ts).
  * 오류 본문은 { message } 이고, 문구를 그대로 사용자에게 보여 준다.
  *
  * yarn dev:mock 에서는 MSW 목(src/mocks/handlers/codeReview.ts)이 대신 응답한다.
@@ -58,8 +58,8 @@ const LAST_ANSWER_POLLING_MAX_COUNT: number = 90;
 const wait = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms));
 
-/** 평가에 실패한 제출. 리뷰와 답변 모두 실패한 뒤 같은 내용을 다시 제출할 수 있다 */
-type CodeReviewEvaluationTarget = "REVIEW" | "ANSWER";
+/** 평가를 기다리는 제출의 종류이다. 리뷰와 답변 모두 평가에 실패하면 같은 내용을 다시 제출할 수 있다 */
+export type CodeReviewEvaluationTarget = "REVIEW" | "ANSWER";
 
 const RESUBMIT_GUIDE: Record<CodeReviewEvaluationTarget, string> = {
   REVIEW: "같은 리뷰를 다시 제출해 주세요.",
@@ -67,7 +67,7 @@ const RESUBMIT_GUIDE: Record<CodeReviewEvaluationTarget, string> = {
 };
 
 /**
- * 평가 결과를 기다리다 실패했을 때. 화면은 kind 를 보고 안내와 다음 동작을 고른다.
+ * 평가 결과를 기다리다 실패했을 때 던지는 오류이다. 화면은 kind 를 보고 안내와 다음 동작을 고른다.
  * kind 가 FAILED 이면 target 이 가리키는 리뷰나 답변을 같은 내용으로 다시 제출할 수 있다.
  */
 export class CodeReviewEvaluationError extends Error {
