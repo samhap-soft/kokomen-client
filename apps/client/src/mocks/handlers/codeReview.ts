@@ -60,11 +60,19 @@ type MockState = {
   answers: MockAnswer[];
 };
 
-/** 리뷰 작성 중 → 리뷰 평가 중 → 꼬리질문 → 끝. 단계마다 쓰는 값만 갖는다 */
+/**
+ * 리뷰 작성 중 → 리뷰 평가 중 → 꼬리질문 → 끝. 단계마다 쓰는 값만 갖는다.
+ * FOLLOW_UP 의 answer 는 현재 질문에 제출했고 아직 평가가 끝나지 않은 답변이다.
+ */
 type Phase =
   | { name: "WRITING" }
   | { name: "REVIEW_EVALUATING"; review: MockReview }
-  | { name: "FOLLOW_UP"; review: MockReview; question_id: number }
+  | {
+      name: "FOLLOW_UP";
+      review: MockReview;
+      question_id: number;
+      answer: MockAnswer | null;
+    }
   | { name: "FINISHED"; review: MockReview };
 
 const store: Map<number, MockState> = new Map();
@@ -112,12 +120,14 @@ const getPhase = (state: MockState): Phase => {
     return { name: "REVIEW_EVALUATING", review: state.review };
   }
   const answeredCount = state.answers.filter(isEvaluated).length;
+  const questionId = answeredCount + 1;
   return answeredCount >= FOLLOW_UP_COUNT
     ? { name: "FINISHED", review: state.review }
     : {
         name: "FOLLOW_UP",
         review: state.review,
-        question_id: answeredCount + 1
+        question_id: questionId,
+        answer: state.answers.find((item) => item.question_id === questionId) ?? null
       };
 };
 
@@ -158,7 +168,8 @@ const toInterview = (state: MockState): CodeReviewInterview => {
         stage: "REVIEW",
         review: null,
         cur_question_id: null,
-        cur_question: null
+        cur_question: null,
+        cur_answer_proceed_state: "NONE"
       };
     case "REVIEW_EVALUATING":
       return {
@@ -167,7 +178,8 @@ const toInterview = (state: MockState): CodeReviewInterview => {
         stage: "REVIEW",
         review: toSubmittedReview(phase.review),
         cur_question_id: null,
-        cur_question: null
+        cur_question: null,
+        cur_answer_proceed_state: "LLM_PENDING"
       };
     case "FOLLOW_UP":
       return {
@@ -176,7 +188,8 @@ const toInterview = (state: MockState): CodeReviewInterview => {
         stage: "FOLLOW_UP",
         review: toSubmittedReview(phase.review),
         cur_question_id: phase.question_id,
-        cur_question: getQuestion(phase.question_id)
+        cur_question: getQuestion(phase.question_id),
+        cur_answer_proceed_state: phase.answer ? "LLM_PENDING" : "NONE"
       };
     case "FINISHED":
       return {
@@ -440,9 +453,7 @@ export const codeReviewHandlers: RequestHandler[] = [
     if (phase.name === "FINISHED") return conflict("이미 끝난 면접이에요.");
     if (phase.name !== "FOLLOW_UP") return conflict("리뷰를 제출하고 평가가 끝난 뒤에 답할 수 있어요.");
     if (Number(params.questionId) !== phase.question_id) return conflict("지금 질문이 아니에요.");
-    if (state.answers.some((item) => item.question_id === phase.question_id)) {
-      return conflict("이미 답변을 제출했어요.");
-    }
+    if (phase.answer) return conflict("이미 답변을 제출했어요.");
     const parsed = parseAnswerRequest(body);
     if (!parsed.ok) return badRequest(parsed.message);
     state.answers.push({

@@ -245,6 +245,48 @@ describe("코드 리뷰 면접 목", () => {
       expect((await call("GET", `/${id}`)).data).toMatchObject({ cur_question_id: 2 });
     });
 
+    it("면접 조회가 평가 중인 제출을 알려 줘서 새로고침한 뒤에도 같은 폴링을 이어갈 수 있다", async () => {
+      const id = await startInterview();
+      const proceedState = async () => (await call("GET", `/${id}`)).data.cur_answer_proceed_state;
+
+      expect(await proceedState()).toBe("NONE");
+
+      await call("POST", `/${id}/review`, EXAMPLE_REVIEW);
+      expect((await call("GET", `/${id}`)).data).toMatchObject({
+        stage: "REVIEW",
+        cur_answer_proceed_state: "LLM_PENDING"
+      });
+      await finishEvaluation(`/${id}/review`);
+      expect((await call("GET", `/${id}`)).data).toMatchObject({
+        stage: "FOLLOW_UP",
+        cur_question_id: 1,
+        cur_answer_proceed_state: "NONE"
+      });
+
+      await call("POST", `/${id}/questions/1/answers`, { answer: longAnswer("락") });
+      const pending = (await call("GET", `/${id}`)).data;
+      expect(pending).toMatchObject({ cur_question_id: 1, cur_answer_proceed_state: "LLM_PENDING" });
+      // 화면은 이 값을 보고 같은 질문의 결과 조회를 다시 시작한다
+      const resumed = [];
+      for (let count = 0; count < 3; count += 1) {
+        resumed.push((await call("GET", `/${id}/questions/${pending.cur_question_id}`)).data.proceed_state);
+      }
+      expect(resumed).toEqual(["LLM_PENDING", "LLM_PENDING", "COMPLETED"]);
+      expect((await call("GET", `/${id}`)).data).toMatchObject({
+        cur_question_id: 2,
+        cur_answer_proceed_state: "NONE"
+      });
+
+      for (const questionId of [2, 3]) {
+        await call("POST", `/${id}/questions/${questionId}/answers`, { answer: longAnswer("락") });
+        await finishEvaluation(`/${id}/questions/${questionId}`);
+      }
+      // 끝난 면접에는 현재 질문이 없어서 키가 없다
+      const finished = (await call("GET", `/${id}`)).data;
+      expect(finished.interview_state).toBe("FINISHED");
+      expect(finished).not.toHaveProperty("cur_answer_proceed_state");
+    });
+
     it("평가에 실패하면 오류로 끝낸다", async () => {
       const id = await startInterview();
       server.use(

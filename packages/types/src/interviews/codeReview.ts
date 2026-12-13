@@ -88,25 +88,41 @@ type CodeReviewInterviewBase = {
 };
 
 /**
+ * 현재 단계의 제출을 평가하는 상태. 시스템 설계 면접의 cur_answer_proceed_state 와 같은 값이다.
+ * NONE: 평가 중인 제출이 없다
+ * LLM_PENDING: 제출을 평가하는 중이다. 새로고침한 화면은 같은 단계의 폴링을 다시 시작한다
+ * LLM_FAILED: 평가에 실패했다. 같은 리뷰(또는 같은 질문의 답변)를 다시 제출할 수 있다
+ */
+type CodeReviewAnswerProceedState = "NONE" | "LLM_PENDING" | "LLM_FAILED";
+
+/**
  * 리뷰 작성 중이거나, 제출한 리뷰를 평가하는 중.
- * 평가 중이면 review 가 제출본이고, 클라이언트는 이 상태를 보고 리뷰 결과 폴링을 다시 시작한다.
+ * 평가 중이면 review 가 제출본이고, 클라이언트는 cur_answer_proceed_state 를 보고 리뷰 결과 폴링을 다시 시작한다.
  */
 type CodeReviewInterviewReviewing = CodeReviewInterviewBase & {
   interview_state: "IN_PROGRESS";
   stage: "REVIEW";
-  review: CodeReviewSubmittedReview | null;
   cur_question_id: null;
   cur_question: null;
-};
+} & (
+    | { review: null; cur_answer_proceed_state: "NONE" }
+    | {
+        review: CodeReviewSubmittedReview;
+        cur_answer_proceed_state: "LLM_PENDING" | "LLM_FAILED";
+      }
+  );
 
+/** cur_answer_proceed_state 는 현재 꼬리질문의 답변을 평가하는 상태이다 */
 type CodeReviewInterviewFollowUp = CodeReviewInterviewBase & {
   interview_state: "IN_PROGRESS";
   stage: "FOLLOW_UP";
   review: CodeReviewSubmittedReview;
   cur_question_id: number;
   cur_question: string;
+  cur_answer_proceed_state: CodeReviewAnswerProceedState;
 };
 
+/** 끝난 면접에는 현재 질문이 없어서 cur_answer_proceed_state 키가 없다 */
 type CodeReviewInterviewFinished = CodeReviewInterviewBase & {
   interview_state: "FINISHED";
   stage: "FOLLOW_UP";
@@ -224,6 +240,7 @@ export type {
   CodeReviewProblem,
   CodeReviewSubmittedReview,
   CodeReviewFollowUp,
+  CodeReviewAnswerProceedState,
   CodeReviewInterviewReviewing,
   CodeReviewInterviewFollowUp,
   CodeReviewInterviewFinished,

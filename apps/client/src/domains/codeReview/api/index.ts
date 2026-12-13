@@ -94,14 +94,17 @@ const pollUntilCompleted = async (
 
 /**
  * 리뷰 평가 결과를 1초마다 최대 30번 조회한다.
- * 평가 중에 새로고침한 경우(stage 가 REVIEW 이고 review 가 있을 때)에도 이 함수로 이어서 기다린다.
+ * 평가 중에 새로고침한 경우(면접 조회의 stage 가 REVIEW 이고 cur_answer_proceed_state 가 LLM_PENDING 일 때)에도 이 함수로 이어서 기다린다.
  */
 export const pollCodeReviewResult = (
   interviewId: number | string
 ): Promise<CodeReviewStepResult> =>
   pollUntilCompleted(`${BASE_PATH}/${interviewId}/review`, POLLING_MAX_COUNT);
 
-/** 꼬리질문 답변 결과를 1초마다 조회한다. 마지막 질문이면 최대 90번, 아니면 30번이다 */
+/**
+ * 꼬리질문 답변 결과를 1초마다 조회한다. 마지막 질문이면 최대 90번, 아니면 30번이다.
+ * 평가 중에 새로고침한 경우(면접 조회의 cur_answer_proceed_state 가 LLM_PENDING 일 때)에는 cur_question_id 로 이어서 기다린다.
+ */
 export const pollCodeReviewAnswer = ({
   interviewId,
   questionId,
