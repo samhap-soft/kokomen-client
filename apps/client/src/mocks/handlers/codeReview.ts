@@ -137,7 +137,8 @@ const isCompleted = (item: Evaluable): boolean =>
 
 /** 제출한 답변이 없거나 평가가 끝났으면 NONE 으로 바꾼다 */
 const answerStateOf = (item: Evaluable | undefined): CodeReviewAnswerProceedState => {
-  const evaluation = item ? evaluationOf(item) : "COMPLETED";
+  if (!item) return "NONE";
+  const evaluation = evaluationOf(item);
   return evaluation === "COMPLETED" ? "NONE" : evaluation;
 };
 
