@@ -2,6 +2,7 @@
 /* eslint-disable @typescript-eslint/explicit-function-return-type */
 import { server } from "@/mocks";
 import {
+  CODE_REVIEW_FAILURE_PHRASE,
   codeReviewHandlers,
   resetCodeReviewMock
 } from "@/mocks/handlers/codeReview";
@@ -79,6 +80,15 @@ const finishEvaluation = async (path: string): Promise<void> => {
   for (let count = 0; count < 3; count += 1) {
     await call("GET", path);
   }
+};
+
+/** 폴링 사이의 1초 대기를 건너뛰어서 조회 횟수만 센다. 돌려받은 함수로 되돌린다 */
+const skipPollingWaits = (): (() => void) => {
+  const spy = jest.spyOn(global, "setTimeout").mockImplementation(((callback: () => void) => {
+    callback();
+    return 0;
+  }) as unknown as typeof setTimeout);
+  return () => spy.mockRestore();
 };
 
 describe("코드 리뷰 면접 목", () => {
@@ -292,12 +302,19 @@ describe("코드 리뷰 면접 목", () => {
       server.use(
         http.get(`${BASE_URL}/:interviewId/review`, () =>
           HttpResponse.json({ proceed_state: "LLM_FAILED" })
+        ),
+        http.get(`${BASE_URL}/:interviewId/questions/:questionId`, () =>
+          HttpResponse.json({ proceed_state: "LLM_FAILED" })
         )
       );
 
       const failure = await pollCodeReviewResult(id).catch((error) => error);
       expect(failure).toBeInstanceOf(CodeReviewEvaluationError);
       expect(failure.kind).toBe("FAILED");
+      expect(failure.message).toContain("같은 리뷰를 다시 제출해 주세요");
+
+      const answerFailure = await pollCodeReviewAnswer({ interviewId: id, questionId: 1, isLastQuestion: false }).catch((error) => error);
+      expect(answerFailure.message).toContain("같은 답변을 다시 제출해 주세요");
     });
 
     it("조회 횟수를 다 쓰면 마지막 꼬리질문은 90번, 나머지는 30번까지 기다린다", async () => {
@@ -309,13 +326,7 @@ describe("코드 리뷰 면접 목", () => {
           return HttpResponse.json({ proceed_state: "LLM_PENDING" });
         })
       );
-      // 1초 대기를 건너뛰어 횟수만 센다
-      const setTimeoutSpy = jest
-        .spyOn(global, "setTimeout")
-        .mockImplementation(((callback: () => void) => {
-          callback();
-          return 0;
-        }) as unknown as typeof setTimeout);
+      const restoreWaits = skipPollingWaits();
       try {
         const normal = await pollCodeReviewAnswer({ interviewId: id, questionId: 1, isLastQuestion: false }).catch((error) => error);
         expect(normal.kind).toBe("TIMEOUT");
@@ -326,7 +337,125 @@ describe("코드 리뷰 면접 목", () => {
         expect(last.kind).toBe("TIMEOUT");
         expect(polls).toBe(90);
       } finally {
-        setTimeoutSpy.mockRestore();
+        restoreWaits();
+      }
+    });
+  });
+
+  describe("평가 실패 뒤 재제출", () => {
+    const failingReview: CodeReviewSubmitRequest = {
+      ...EXAMPLE_REVIEW,
+      summary: `${EXAMPLE_REVIEW.summary} ${CODE_REVIEW_FAILURE_PHRASE}`
+    };
+    const pollStates = async (path: string, count: number) => {
+      const states = [];
+      for (let index = 0; index < count; index += 1) {
+        states.push((await call("GET", path)).data.proceed_state);
+      }
+      return states;
+    };
+
+    it("리뷰 평가가 실패하면 같은 리뷰를 다시 제출할 수 있고, 다시 제출한 리뷰는 끝까지 평가한다", async () => {
+      const id = await startInterview();
+      await call("POST", `/${id}/review`, failingReview);
+
+      expect(await pollStates(`/${id}/review`, 4)).toEqual([
+        "LLM_PENDING",
+        "LLM_PENDING",
+        "LLM_FAILED",
+        "LLM_FAILED"
+      ]);
+      expect((await call("GET", `/${id}`)).data).toMatchObject({
+        stage: "REVIEW",
+        cur_answer_proceed_state: "LLM_FAILED",
+        cur_question_count: 1
+      });
+      // 실패한 리뷰는 평가가 끝난 것이 아니라서 답변은 아직 할 수 없다
+      expect((await call("POST", `/${id}/questions/1/answers`, { answer: longAnswer("락") })).status).toBe(409);
+
+      expect((await call("POST", `/${id}/review`, EXAMPLE_REVIEW)).status).toBe(202);
+      // 다시 제출해도 제출한 수는 늘지 않는다
+      expect((await call("GET", `/${id}`)).data).toMatchObject({
+        stage: "REVIEW",
+        cur_answer_proceed_state: "LLM_PENDING",
+        cur_question_count: 1
+      });
+      expect(await pollStates(`/${id}/review`, 3)).toEqual(["LLM_PENDING", "LLM_PENDING", "COMPLETED"]);
+      expect((await call("GET", `/${id}`)).data).toMatchObject({
+        stage: "FOLLOW_UP",
+        cur_question_id: 1,
+        cur_answer_proceed_state: "NONE"
+      });
+    });
+
+    it("꼬리질문 답변 평가가 실패하면 같은 질문에 다시 답할 수 있고, 다시 낸 답변만 기록에 남는다", async () => {
+      const id = await startInterview();
+      await call("POST", `/${id}/review`, EXAMPLE_REVIEW);
+      await finishEvaluation(`/${id}/review`);
+
+      const failedAnswer = `${longAnswer("락")} ${CODE_REVIEW_FAILURE_PHRASE}`;
+      expect((await call("POST", `/${id}/questions/1/answers`, { answer: failedAnswer })).status).toBe(202);
+      expect(await pollStates(`/${id}/questions/1`, 3)).toEqual(["LLM_PENDING", "LLM_PENDING", "LLM_FAILED"]);
+      expect((await call("GET", `/${id}`)).data).toMatchObject({
+        cur_question_id: 1,
+        cur_answer_proceed_state: "LLM_FAILED",
+        prev_questions_and_answers: [],
+        cur_question_count: 2
+      });
+
+      const retried = longAnswer("비관적 락");
+      expect((await call("POST", `/${id}/questions/1/answers`, { answer: retried })).status).toBe(202);
+      expect((await call("GET", `/${id}`)).data).toMatchObject({
+        cur_question_id: 1,
+        cur_answer_proceed_state: "LLM_PENDING",
+        cur_question_count: 2
+      });
+      expect(await pollStates(`/${id}/questions/1`, 3)).toEqual(["LLM_PENDING", "LLM_PENDING", "COMPLETED"]);
+      const next = (await call("GET", `/${id}`)).data;
+      expect(next).toMatchObject({ cur_question_id: 2, cur_answer_proceed_state: "NONE" });
+      expect(next.prev_questions_and_answers).toEqual([
+        { question_id: 1, question: CODE_REVIEW_PROBLEM.follow_up_questions[0], answer: retried }
+      ]);
+    });
+
+    it("다시 제출한 내용이 또 실패하면 다시 실패 상태가 된다", async () => {
+      const id = await startInterview();
+      await call("POST", `/${id}/review`, failingReview);
+      await finishEvaluation(`/${id}/review`);
+
+      expect((await call("POST", `/${id}/review`, failingReview)).status).toBe(202);
+      expect(await pollStates(`/${id}/review`, 3)).toEqual(["LLM_PENDING", "LLM_PENDING", "LLM_FAILED"]);
+    });
+
+    it("API 모듈로도 실패한 리뷰와 답변을 같은 내용으로 다시 제출하면 면접을 끝까지 진행한다", async () => {
+      const restoreWaits = skipPollingWaits();
+      try {
+        const interviewId = await startInterview();
+
+        const failedReview = await submitCodeReview({ interviewId, ...failingReview }).catch((error) => error);
+        expect(failedReview).toBeInstanceOf(CodeReviewEvaluationError);
+        expect(failedReview.kind).toBe("FAILED");
+        expect(failedReview.message).toContain("같은 리뷰를 다시 제출해 주세요");
+        const reviewResult = await submitCodeReview({ interviewId, ...EXAMPLE_REVIEW });
+        expect(reviewResult).toMatchObject({ cur_answer_rank: "B", next_question_id: 1 });
+
+        const failedAnswer = await submitCodeReviewAnswer({
+          interviewId,
+          questionId: 1,
+          isLastQuestion: false,
+          answer: `${longAnswer("락")} ${CODE_REVIEW_FAILURE_PHRASE}`
+        }).catch((error) => error);
+        expect(failedAnswer.kind).toBe("FAILED");
+        expect(failedAnswer.message).toContain("같은 답변을 다시 제출해 주세요");
+        const answerResult = await submitCodeReviewAnswer({
+          interviewId,
+          questionId: 1,
+          isLastQuestion: false,
+          answer: longAnswer("락")
+        });
+        expect(answerResult).toMatchObject({ interview_state: "IN_PROGRESS", next_question_id: 2 });
+      } finally {
+        restoreWaits();
       }
     });
   });

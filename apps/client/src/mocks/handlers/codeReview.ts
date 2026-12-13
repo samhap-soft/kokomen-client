@@ -1,5 +1,6 @@
 import type {
   AnswerScore,
+  CodeReviewAnswerProceedState,
   CodeReviewFollowUp,
   CodeReviewInterview,
   CodeReviewReport,
@@ -30,6 +31,11 @@ const FOLLOW_UP_COUNT: number = CODE_REVIEW_MAX_QUESTION_COUNT - 1;
 const CODE_LINE_COUNT: number = splitCodeLines(CODE_REVIEW_PROBLEM.problem.code).length;
 /** 평가를 요청한 뒤 처음 이 횟수만큼의 조회에는 LLM_PENDING 을 돌려준다 */
 const LLM_PENDING_POLL_COUNT: number = 2;
+/**
+ * 이 문구가 들어 있는 리뷰(코멘트 본문이나 총평)와 꼬리질문 답변은 평가에 실패한다.
+ * 평가 실패와 재제출 흐름을 화면에서 시연하고 테스트할 때만 쓴다.
+ */
+export const CODE_REVIEW_FAILURE_PHRASE: string = "[평가 실패 시연]";
 const STORAGE_KEY: string = "kokomen:mock:code-review";
 /** 실제 면접 id 와 시스템 설계 목 id 에 겹치지 않도록 큰 수에서 시작한다 */
 const MOCK_ID_START: number = 910001;
@@ -48,8 +54,14 @@ const FOLLOW_UP_FEEDBACK: Record<AnswerScore, string> = {
   F: "질문과 관련된 설명이 거의 없어요. 해당 부분의 코드를 다시 읽어 보세요."
 };
 
-/** 평가를 요청한 뒤 조회를 받은 횟수를 함께 둔다. LLM_PENDING_POLL_COUNT 를 넘으면 평가가 끝난 것이다 */
-type Submitted<T> = T & { poll_count: number };
+/**
+ * 평가를 요청한 뒤 조회를 받은 횟수를 함께 둔다. LLM_PENDING_POLL_COUNT 를 넘으면 평가가 끝나고,
+ * will_fail 이면 완료 대신 실패로 끝난다.
+ */
+type Evaluable = { poll_count: number; will_fail: boolean };
+type Submitted<T> = T & Evaluable;
+/** 평가가 끝나지 않은 제출의 상태. 폴링 응답의 proceed_state 와 같은 값이다 */
+type Unfinished = Exclude<CodeReviewAnswerProceedState, "NONE">;
 
 type MockReview = Submitted<CodeReviewSubmittedReview>;
 type MockAnswer = Submitted<{ question_id: number; answer: string }>;
@@ -62,16 +74,17 @@ type MockState = {
 
 /**
  * 리뷰 작성 중 → 리뷰 평가 중 → 꼬리질문 → 끝. 단계마다 쓰는 값만 갖는다.
- * FOLLOW_UP 의 answer 는 현재 질문에 제출했고 아직 평가가 끝나지 않은 답변이다.
+ * 평가에 실패한 리뷰는 REVIEW_EVALUATING 에, 실패한 답변은 FOLLOW_UP 에 머물러서 같은 내용을 다시 제출할 수 있다.
  */
 type Phase =
   | { name: "WRITING" }
-  | { name: "REVIEW_EVALUATING"; review: MockReview }
+  | { name: "REVIEW_EVALUATING"; review: MockReview; evaluation: Unfinished }
   | {
       name: "FOLLOW_UP";
       review: MockReview;
       question_id: number;
-      answer: MockAnswer | null;
+      /** 현재 질문에 제출한 답변의 상태. 제출한 답변이 없으면 NONE 이다 */
+      answer_state: CodeReviewAnswerProceedState;
     }
   | { name: "FINISHED"; review: MockReview };
 
@@ -111,15 +124,34 @@ export const resetCodeReviewMock = (): void => {
   }
 };
 
-const isEvaluated = ({ poll_count }: { poll_count: number }): boolean =>
-  poll_count > LLM_PENDING_POLL_COUNT;
+const evaluationOf = ({
+  poll_count,
+  will_fail
+}: Evaluable): Unfinished | "COMPLETED" => {
+  if (poll_count <= LLM_PENDING_POLL_COUNT) return "LLM_PENDING";
+  return will_fail ? "LLM_FAILED" : "COMPLETED";
+};
+
+const isCompleted = (item: Evaluable): boolean =>
+  evaluationOf(item) === "COMPLETED";
+
+/** 제출한 답변이 없거나 평가가 끝났으면 NONE 이다 */
+const answerStateOf = (item: Evaluable | undefined): CodeReviewAnswerProceedState => {
+  const evaluation = item ? evaluationOf(item) : "COMPLETED";
+  return evaluation === "COMPLETED" ? "NONE" : evaluation;
+};
 
 const getPhase = (state: MockState): Phase => {
   if (!state.review) return { name: "WRITING" };
-  if (!isEvaluated(state.review)) {
-    return { name: "REVIEW_EVALUATING", review: state.review };
+  const reviewEvaluation = evaluationOf(state.review);
+  if (reviewEvaluation !== "COMPLETED") {
+    return {
+      name: "REVIEW_EVALUATING",
+      review: state.review,
+      evaluation: reviewEvaluation
+    };
   }
-  const answeredCount = state.answers.filter(isEvaluated).length;
+  const answeredCount = state.answers.filter(isCompleted).length;
   const questionId = answeredCount + 1;
   return answeredCount >= FOLLOW_UP_COUNT
     ? { name: "FINISHED", review: state.review }
@@ -127,7 +159,9 @@ const getPhase = (state: MockState): Phase => {
         name: "FOLLOW_UP",
         review: state.review,
         question_id: questionId,
-        answer: state.answers.find((item) => item.question_id === questionId) ?? null
+        answer_state: answerStateOf(
+          state.answers.find((item) => item.question_id === questionId)
+        )
       };
 };
 
@@ -154,9 +188,9 @@ const toInterview = (state: MockState): CodeReviewInterview => {
     difficulty: CODE_REVIEW_PROBLEM.difficulty,
     problem: CODE_REVIEW_PROBLEM.problem,
     prev_questions_and_answers: state.answers
-      .filter(isEvaluated)
+      .filter(isCompleted)
       .map(toFollowUp),
-    // 제출한 수라서 평가 중인 제출도 센다
+    // 제출한 수라서 평가 중이거나 실패한 제출도 센다. 같은 내용을 다시 제출하면 이전 제출을 대신하므로 늘지 않는다
     cur_question_count: (state.review ? 1 : 0) + state.answers.length,
     max_question_count: CODE_REVIEW_MAX_QUESTION_COUNT
   };
@@ -179,7 +213,7 @@ const toInterview = (state: MockState): CodeReviewInterview => {
         review: toSubmittedReview(phase.review),
         cur_question_id: null,
         cur_question: null,
-        cur_answer_proceed_state: "LLM_PENDING"
+        cur_answer_proceed_state: phase.evaluation
       };
     case "FOLLOW_UP":
       return {
@@ -189,7 +223,7 @@ const toInterview = (state: MockState): CodeReviewInterview => {
         review: toSubmittedReview(phase.review),
         cur_question_id: phase.question_id,
         cur_question: getQuestion(phase.question_id),
-        cur_answer_proceed_state: phase.answer ? "LLM_PENDING" : "NONE"
+        cur_answer_proceed_state: phase.answer_state
       };
     case "FINISHED":
       return {
@@ -417,13 +451,22 @@ export const codeReviewHandlers: RequestHandler[] = [
     const body = await request.json().catch(() => null);
     const state = findState(params.interviewId);
     if (!state) return notFound();
-    if (getPhase(state).name !== "WRITING") return conflict("이미 리뷰를 제출했어요.");
+    // 평가에 실패한 리뷰는 같은 리뷰를 다시 제출할 수 있다
+    const phase = getPhase(state);
+    const canSubmit =
+      phase.name === "WRITING" ||
+      (phase.name === "REVIEW_EVALUATING" && phase.evaluation === "LLM_FAILED");
+    if (!canSubmit) return conflict("이미 리뷰를 제출했어요.");
     const parsed = parseReviewRequest(body);
     if (!parsed.ok) return badRequest(parsed.message);
+    const { comments, summary } = parsed.value;
     state.review = {
-      comments: toComments(parsed.value.comments),
-      summary: parsed.value.summary,
-      poll_count: 0
+      comments: toComments(comments),
+      summary,
+      poll_count: 0,
+      will_fail:
+        summary.includes(CODE_REVIEW_FAILURE_PHRASE) ||
+        comments.some((item) => item.body.includes(CODE_REVIEW_FAILURE_PHRASE))
     };
     persist();
     await respondAfter(300);
@@ -434,13 +477,15 @@ export const codeReviewHandlers: RequestHandler[] = [
     const state = findState(params.interviewId);
     if (!state) return notFound();
     if (!state.review) return conflict("아직 리뷰를 제출하지 않았어요.");
-    state.review.poll_count += 1;
+    const { review } = state;
+    review.poll_count += 1;
+    const evaluation = evaluationOf(review);
     persist();
     await respondAfter(200);
     return HttpResponse.json(
-      isEvaluated(state.review)
-        ? { proceed_state: "COMPLETED", ...reviewStepResult(state.review) }
-        : { proceed_state: "LLM_PENDING" }
+      evaluation === "COMPLETED"
+        ? { proceed_state: "COMPLETED", ...reviewStepResult(review) }
+        : { proceed_state: evaluation }
     );
   }),
 
@@ -453,14 +498,19 @@ export const codeReviewHandlers: RequestHandler[] = [
     if (phase.name === "FINISHED") return conflict("이미 끝난 면접이에요.");
     if (phase.name !== "FOLLOW_UP") return conflict("리뷰를 제출하고 평가가 끝난 뒤에 답할 수 있어요.");
     if (Number(params.questionId) !== phase.question_id) return conflict("지금 질문이 아니에요.");
-    if (phase.answer) return conflict("이미 답변을 제출했어요.");
+    // 평가에 실패한 답변은 같은 질문에 다시 답할 수 있다
+    if (phase.answer_state === "LLM_PENDING") return conflict("이미 답변을 제출했어요.");
     const parsed = parseAnswerRequest(body);
     if (!parsed.ok) return badRequest(parsed.message);
-    state.answers.push({
-      question_id: phase.question_id,
-      answer: parsed.value,
-      poll_count: 0
-    });
+    state.answers = [
+      ...state.answers.filter((item) => item.question_id !== phase.question_id),
+      {
+        question_id: phase.question_id,
+        answer: parsed.value,
+        poll_count: 0,
+        will_fail: parsed.value.includes(CODE_REVIEW_FAILURE_PHRASE)
+      }
+    ];
     persist();
     await respondAfter(300);
     return new HttpResponse(null, { status: 202 });
@@ -479,12 +529,13 @@ export const codeReviewHandlers: RequestHandler[] = [
         : HttpResponse.json({ message: "질문을 찾을 수 없어요." }, { status: 404 });
     }
     answer.poll_count += 1;
+    const evaluation = evaluationOf(answer);
     persist();
     await respondAfter(200);
     return HttpResponse.json(
-      isEvaluated(answer)
+      evaluation === "COMPLETED"
         ? { proceed_state: "COMPLETED", ...answerStepResult(answer) }
-        : { proceed_state: "LLM_PENDING" }
+        : { proceed_state: evaluation }
     );
   }),
 

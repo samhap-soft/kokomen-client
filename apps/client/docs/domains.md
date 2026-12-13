@@ -108,10 +108,12 @@ PR 을 리뷰하듯 코드의 줄마다 코멘트를 달고(리뷰 1개), 면접
 
 - 면접 조회(`CodeReviewInterview`)는 단계별 유니온이다. 리뷰 작성 중(또는 평가 중, `stage=REVIEW`), 꼬리질문 중, 끝남 세 가지이고, 꼬리질문 중에는 `review` 와 `cur_question` 이 항상 있다.
 - 평가 중에 새로고침하면 면접 조회의 `cur_answer_proceed_state`(`NONE | LLM_PENDING | LLM_FAILED`, 시스템 설계와 같은 값)가 `LLM_PENDING` 이다. 리뷰 평가 중(`stage=REVIEW`, `review` 는 제출본)이면 `pollCodeReviewResult` 로, 꼬리질문 중이면 같은 `cur_question_id` 로 `pollCodeReviewAnswer` 를 다시 시작한다. 끝난 면접에는 이 키가 없다.
+- 평가에 실패하면(`LLM_FAILED`) 같은 리뷰(또는 같은 질문의 답변)를 다시 제출할 수 있다. 다시 낸 내용이 이전 제출을 대신해서 `cur_question_count` 는 늘지 않고, 실패한 제출이 `prev_questions_and_answers` 에 남지 않는다. `CodeReviewEvaluationError.target`(`REVIEW | ANSWER`)이 어느 쪽이 실패했는지 알려 준다.
 - 문제의 핵심 포인트(`core_points`)와 코멘트별 판정은 면접이 끝난 뒤 리포트에만 있다. 리포트는 마지막 답변의 폴링이 `COMPLETED` 가 되면 바로 볼 수 있다.
 - 서버 오류 문구(`{ message }`)는 사용자에게 그대로 보이는 문구다. 평가 실패(`LLM_FAILED`)와 대기 초과는 `CodeReviewEvaluationError.kind` 로 구분한다.
 - 목: `src/mocks/handlers/codeReview.ts`(상태는 sessionStorage 에도 저장), 문제 데이터 `src/mocks/fixtures/codeReview.ts`(주문 생성 API 예시 문제 하나).
   - 면접마다 작성 중 → 리뷰 평가 중 → 꼬리질문 → 끝 순서로 진행한다. 평가를 요청한 뒤 처음 두 번의 조회는 `LLM_PENDING` 이고 그다음 `COMPLETED` 이다.
+  - 목에서 평가 실패를 재현하려면 코멘트 본문, 총평, 꼬리질문 답변 중 하나에 `[평가 실패 시연]`(`CODE_REVIEW_FAILURE_PHRASE`)을 넣는다. 평가를 기다리는 조회 3번째에 `LLM_FAILED` 가 된다.
   - 코멘트 판정은 `src/mocks/codeReviewJudge.ts` 가 한다. LLM 대신 코멘트의 줄 범위와 가장 비슷한 기준(핵심 포인트, 기대 판정 목록)의 판정을 따르고, 총평은 보지 않는다. 등급은 명세의 표와 가산점 규칙을 계산한다.
 
 ---

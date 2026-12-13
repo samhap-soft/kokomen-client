@@ -58,25 +58,42 @@ const LAST_ANSWER_POLLING_MAX_COUNT: number = 90;
 const wait = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms));
 
-/** 평가 결과를 기다리다 실패했을 때. 화면은 kind 를 보고 안내와 다음 동작을 고른다 */
+/** 평가에 실패한 제출. 리뷰와 답변 모두 실패한 뒤 같은 내용을 다시 제출할 수 있다 */
+type CodeReviewEvaluationTarget = "REVIEW" | "ANSWER";
+
+const RESUBMIT_GUIDE: Record<CodeReviewEvaluationTarget, string> = {
+  REVIEW: "같은 리뷰를 다시 제출해 주세요.",
+  ANSWER: "같은 답변을 다시 제출해 주세요."
+};
+
+/**
+ * 평가 결과를 기다리다 실패했을 때. 화면은 kind 를 보고 안내와 다음 동작을 고른다.
+ * kind 가 FAILED 이면 target 이 가리키는 리뷰나 답변을 같은 내용으로 다시 제출할 수 있다.
+ */
 export class CodeReviewEvaluationError extends Error {
   public readonly kind: "FAILED" | "TIMEOUT";
+  public readonly target: CodeReviewEvaluationTarget;
 
-  public constructor(kind: "FAILED" | "TIMEOUT") {
+  public constructor(
+    kind: "FAILED" | "TIMEOUT",
+    target: CodeReviewEvaluationTarget = "REVIEW"
+  ) {
     super(
       kind === "FAILED"
-        ? "평가에 실패했어요. 잠시 후 다시 제출해 주세요."
+        ? `평가에 실패했어요. ${RESUBMIT_GUIDE[target]}`
         : "평가가 오래 걸리고 있어요. 잠시 후 면접 상태를 다시 확인해 주세요."
     );
     this.name = "CodeReviewEvaluationError";
     this.kind = kind;
+    this.target = target;
   }
 }
 
 /** 리뷰와 꼬리질문 답변의 폴링 응답 구조가 같아서 한 함수로 기다린다 */
 const pollUntilCompleted = async (
   path: string,
-  maxCount: number
+  maxCount: number,
+  target: CodeReviewEvaluationTarget
 ): Promise<CodeReviewStepResult> => {
   for (let count = 0; count < maxCount; count += 1) {
     const { data } = await codeReviewApiInstance.get<CodeReviewPolling>(path);
@@ -85,11 +102,11 @@ const pollUntilCompleted = async (
       return result;
     }
     if (data.proceed_state === "LLM_FAILED") {
-      throw new CodeReviewEvaluationError("FAILED");
+      throw new CodeReviewEvaluationError("FAILED", target);
     }
     await wait(POLLING_INTERVAL_MS);
   }
-  throw new CodeReviewEvaluationError("TIMEOUT");
+  throw new CodeReviewEvaluationError("TIMEOUT", target);
 };
 
 /**
@@ -99,7 +116,11 @@ const pollUntilCompleted = async (
 export const pollCodeReviewResult = (
   interviewId: number | string
 ): Promise<CodeReviewStepResult> =>
-  pollUntilCompleted(`${BASE_PATH}/${interviewId}/review`, POLLING_MAX_COUNT);
+  pollUntilCompleted(
+    `${BASE_PATH}/${interviewId}/review`,
+    POLLING_MAX_COUNT,
+    "REVIEW"
+  );
 
 /**
  * 꼬리질문 답변 결과를 1초마다 조회한다. 마지막 질문이면 최대 90번, 아니면 30번이다.
@@ -116,7 +137,8 @@ export const pollCodeReviewAnswer = ({
 }): Promise<CodeReviewStepResult> =>
   pollUntilCompleted(
     `${BASE_PATH}/${interviewId}/questions/${questionId}`,
-    isLastQuestion ? LAST_ANSWER_POLLING_MAX_COUNT : POLLING_MAX_COUNT
+    isLastQuestion ? LAST_ANSWER_POLLING_MAX_COUNT : POLLING_MAX_COUNT,
+    "ANSWER"
   );
 
 /** 리뷰를 제출(202)한 뒤 평가가 끝날 때까지 폴링한다 */
