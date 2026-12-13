@@ -189,7 +189,7 @@ type CorePointResult = CorePoint & {
 type CommentEvaluation = {
   comment_id: number;
   verdict: CommentVerdict;
-  /** MATCHED 일 때만 값이 있다 */
+  /** MATCHED 일 때만 값이 있다. 한 코멘트가 여러 핵심 포인트를 함께 찾을 수 있다 */
   matched_point_ids: number[];
   reason: string;
 };

@@ -29,6 +29,10 @@ type Reference = {
 const countLines = ({ start_line, end_line }: LineRange): number =>
   end_line - start_line + 1;
 
+/** outer 가 inner 의 모든 줄을 포함하는지 */
+const covers = (outer: LineRange, inner: LineRange): boolean =>
+  outer.start_line <= inner.start_line && inner.end_line <= outer.end_line;
+
 /** 겹치는 줄 수를 두 범위의 합집합 줄 수로 나눈 값. 같은 범위면 1, 겹치지 않으면 0 이다 */
 const similarity = (a: LineRange, b: LineRange): number => {
   const shared =
@@ -56,14 +60,26 @@ const toReferences = (data: CodeReviewProblemData): Reference[] => [
 ];
 
 /**
- * 코멘트와 가장 비슷한 범위의 기준 하나가 판정을 정한다. 단순히 겹치기만 하면 정하지 않는 이유는,
- * 핵심 포인트(41~45줄) 안의 43줄 지적이 핵심이 아닌 유효한 지적이고, 49줄과 49~53줄이 판정이 다르기 때문이다.
- * 비슷한 정도가 같으면 앞에 있는 기준(핵심 포인트, 그다음 line_verdicts 순서)을 쓴다.
+ * 코멘트 범위가 핵심 포인트의 line_range 를 완전히 덮으면 덮은 핵심 포인트를 모두 찾은 것으로 보고 MATCHED 로 판정한다.
+ * 덮은 핵심 포인트가 없을 때만 코멘트와 가장 비슷한 범위의 기준 하나가 판정을 정한다.
+ * 단순히 겹치기만 하면 정하지 않는 이유는, 핵심 포인트(41~45줄) 안의 43줄 지적이 핵심이 아닌 유효한 지적이고,
+ * 49줄과 49~53줄이 판정이 다르기 때문이다. 비슷한 정도가 같으면 앞에 있는 기준(핵심 포인트, 그다음 line_verdicts 순서)을 쓴다.
  */
 const judgeComment = (
   references: Reference[],
   comment: ReviewComment
 ): CommentEvaluation => {
+  const coveredPointIds = references.flatMap(({ point_id, line_range }) =>
+    point_id !== null && covers(comment, line_range) ? [point_id] : []
+  );
+  if (coveredPointIds.length > 0) {
+    return {
+      comment_id: comment.comment_id,
+      verdict: "MATCHED",
+      matched_point_ids: coveredPointIds,
+      reason: MATCHED_REASON
+    };
+  }
   let best: Reference | null = null;
   let bestScore = 0;
   for (const reference of references) {

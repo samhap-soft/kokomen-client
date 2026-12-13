@@ -114,7 +114,7 @@ PR 을 리뷰하듯 코드의 줄마다 코멘트를 달고(리뷰 1개), 면접
 - 목: `src/mocks/handlers/codeReview.ts`(상태는 sessionStorage 에도 저장), 문제 데이터 `src/mocks/fixtures/codeReview.ts`(주문 생성 API 예시 문제 하나).
   - 면접마다 작성 중 → 리뷰 평가 중 → 꼬리질문 → 끝 순서로 진행한다. 평가를 요청한 뒤 처음 두 번의 조회는 `LLM_PENDING` 이고 그다음 `COMPLETED` 이다.
   - 목에서 평가 실패를 재현하려면 코멘트 본문, 총평, 꼬리질문 답변 중 하나에 `[평가 실패 시연]`(`CODE_REVIEW_FAILURE_PHRASE`)을 넣는다. 평가를 기다리는 조회 3번째에 `LLM_FAILED` 가 된다.
-  - 코멘트 판정은 `src/mocks/codeReviewJudge.ts` 가 한다. LLM 대신 코멘트의 줄 범위와 가장 비슷한 기준(핵심 포인트, 기대 판정 목록)의 판정을 따르고, 총평은 보지 않는다. 등급은 명세의 표와 가산점 규칙을 계산한다.
+  - 코멘트 판정은 `src/mocks/codeReviewJudge.ts` 가 한다. LLM 대신 코멘트의 줄 범위만 본다. 코멘트가 핵심 포인트의 `line_range` 를 완전히 덮으면 덮은 핵심 포인트를 모두 찾은 것으로 보고(`matched_point_ids` 에 여러 개), 덮은 것이 없을 때만 가장 비슷한 기준(핵심 포인트, 기대 판정 목록)의 판정을 따른다. 총평은 보지 않는다. 등급은 명세의 표와 가산점 규칙을 계산한다.
 
 ---
 

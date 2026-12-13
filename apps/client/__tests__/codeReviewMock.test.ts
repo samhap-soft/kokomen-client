@@ -669,6 +669,41 @@ describe("코멘트 판정", () => {
     expect(evaluation.answer_rank).toBe("A");
   });
 
+  it("코멘트 하나가 여러 핵심 포인트의 줄 범위를 완전히 덮으면 모두 찾은 것으로 본다", () => {
+    const evaluation = evaluateReview(CODE_REVIEW_PROBLEM, [comment(23, 45)]);
+
+    expect(evaluation.comment_evaluations).toMatchObject([{ verdict: "MATCHED", matched_point_ids: [1, 2, 3] }]);
+    expect(evaluation.core_points.map(({ is_found, matched_comment_ids }) => [is_found, matched_comment_ids])).toEqual([
+      [true, [2345]],
+      [true, [2345]],
+      [true, [2345]]
+    ]);
+    expect([evaluation.core_found_count, evaluation.extra_valid_count, evaluation.answer_rank]).toEqual([3, 0, "A"]);
+  });
+
+  it("핵심 포인트를 완전히 덮은 것만 찾은 것이고, 덮은 것이 없으면 가장 비슷한 기준을 따른다", () => {
+    // 23~34줄은 핵심 1번(23)과 2번(30~34)을 덮고, 3번(41~45)은 건드리지 않는다
+    expect(evaluateReview(CODE_REVIEW_PROBLEM, [comment(23, 34)]).comment_evaluations[0]).toMatchObject({
+      verdict: "MATCHED",
+      matched_point_ids: [1, 2]
+    });
+    // 30~43줄은 핵심 2번(30~34)을 덮고, 41~45줄에는 걸치기만 한다
+    expect(evaluateReview(CODE_REVIEW_PROBLEM, [comment(30, 43)]).comment_evaluations[0]).toMatchObject({
+      verdict: "MATCHED",
+      matched_point_ids: [2]
+    });
+    // 31~45줄은 핵심 3번(41~45)만 덮는다. 핵심 2번(30~34)은 30줄이 빠져서 덮지 못한다
+    expect(evaluateReview(CODE_REVIEW_PROBLEM, [comment(31, 45)]).comment_evaluations[0]).toMatchObject({
+      verdict: "MATCHED",
+      matched_point_ids: [3]
+    });
+    // 24~29줄은 어떤 핵심 포인트도 덮지 못해서 기존 규칙대로 가장 비슷한 기준(27~28줄)의 판정을 받는다
+    expect(evaluateReview(CODE_REVIEW_PROBLEM, [comment(24, 29)]).comment_evaluations[0]).toMatchObject({
+      verdict: "VALID_EXTRA",
+      matched_point_ids: []
+    });
+  });
+
   it("핵심 포인트 안의 줄이어도 더 좁게 맞는 유효한 추가 지적이 있으면 VALID_EXTRA 다", () => {
     expect(verdictsOf([comment(41), comment(31), comment(36), comment(37)])).toEqual([
       "VALID_EXTRA",
