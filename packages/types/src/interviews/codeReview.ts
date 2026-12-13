@@ -1,0 +1,239 @@
+import type { AnswerScore } from "./index";
+
+/**
+ * 코드 리뷰 면접 API 초안.
+ *
+ * 백엔드 작업 전이라 클라이언트와 MSW 목이 이 계약을 함께 따른다.
+ * 필드 이름은 기존 면접 API 와 같이 snake_case 를 쓴다.
+ */
+
+/** POST /interviews/code-review (본문 없음) → { interview_id } */
+type StartCodeReviewInterviewResponse = { interview_id: number };
+
+type CodeReviewLanguage = "JAVASCRIPT" | "TYPESCRIPT" | "PYTHON" | "JAVA" | "CPP";
+
+/**
+ * 코드 리뷰 면접 난이도. 지금은 BASIC 하나만 연다.
+ * 난이도가 늘어도 응답 구조가 바뀌지 않도록 응답에는 지금부터 넣는다.
+ */
+type CodeReviewDifficulty = "BASIC";
+
+/** 리뷰 작성(평가 중 포함) → 꼬리질문. 꼬리질문 3개를 답하면 면접이 끝난다 */
+type CodeReviewStage = "REVIEW" | "FOLLOW_UP";
+
+/** 줄 번호는 1부터 센다. 한 줄이면 start_line 과 end_line 이 같다 */
+type LineRange = {
+  start_line: number;
+  end_line: number;
+};
+
+/** 문제마다 운영자가 등록한 "꼭 찾아야 하는 문제점". 면접이 끝나기 전에는 어떤 응답에도 없다 */
+type CorePoint = {
+  id: number;
+  kind: "BUG" | "IMPROVEMENT";
+  description: string;
+  /** 특정 줄에 묶기 어려운 항목은 없다 */
+  line_range?: LineRange;
+};
+
+/** body 는 마크다운이다. 고친 코드를 코드 블록으로 제안할 수 있다 */
+type ReviewCommentInput = LineRange & {
+  body: string;
+};
+
+type ReviewComment = ReviewCommentInput & {
+  /** 서버가 제출 순서대로 붙인다. 리포트의 판정과 핵심 포인트 연결에 쓴다 */
+  comment_id: number;
+};
+
+/**
+ * MATCHED: 핵심 포인트와 연결되는 지적
+ * VALID_EXTRA: 핵심 포인트는 아니지만 동작 · 안정성 · 보안 · 성능 · 유지보수에 실제로 영향이 있는 지적
+ * MINOR: 맞는 말이지만 이름 짓기, 포매팅처럼 사소한 지적
+ * INVALID: 틀렸거나 코드와 요구사항에서 근거를 찾을 수 없는 지적
+ */
+type CommentVerdict = "MATCHED" | "VALID_EXTRA" | "MINOR" | "INVALID";
+
+/** 지원자에게 보이는 문제. core_points 와 난이도 코멘트는 리포트에만 있다 */
+type CodeReviewProblem = {
+  title: string;
+  /** PR 설명. 코드가 해야 하는 일과 요구사항 */
+  description: string;
+  file_name: string;
+  language: CodeReviewLanguage;
+  /** 줄바꿈은 \n 이고, 줄 번호는 code.split("\n") 의 순서와 같다 */
+  code: string;
+};
+
+type CodeReviewSubmittedReview = {
+  comments: ReviewComment[];
+  summary: string;
+};
+
+type CodeReviewFollowUp = {
+  question_id: number;
+  question: string;
+  answer: string;
+};
+
+type CodeReviewInterviewBase = {
+  interview_id: number;
+  interview_type: "CODE_REVIEW";
+  difficulty: CodeReviewDifficulty;
+  problem: CodeReviewProblem;
+  prev_questions_and_answers: CodeReviewFollowUp[];
+  /** 제출한 수. 리뷰 제출을 포함한다 */
+  cur_question_count: number;
+  max_question_count: number;
+};
+
+/**
+ * 리뷰 작성 중이거나, 제출한 리뷰를 평가하는 중.
+ * 평가 중이면 review 가 제출본이고, 클라이언트는 이 상태를 보고 리뷰 결과 폴링을 다시 시작한다.
+ */
+type CodeReviewInterviewReviewing = CodeReviewInterviewBase & {
+  interview_state: "IN_PROGRESS";
+  stage: "REVIEW";
+  review: CodeReviewSubmittedReview | null;
+  cur_question_id: null;
+  cur_question: null;
+};
+
+type CodeReviewInterviewFollowUp = CodeReviewInterviewBase & {
+  interview_state: "IN_PROGRESS";
+  stage: "FOLLOW_UP";
+  review: CodeReviewSubmittedReview;
+  cur_question_id: number;
+  cur_question: string;
+};
+
+type CodeReviewInterviewFinished = CodeReviewInterviewBase & {
+  interview_state: "FINISHED";
+  stage: "FOLLOW_UP";
+  review: CodeReviewSubmittedReview;
+  cur_question_id: null;
+  cur_question: null;
+};
+
+/** GET /interviews/code-review/{interviewId}. 단계마다 가능한 필드 조합만 타입으로 허용한다 */
+type CodeReviewInterview =
+  | CodeReviewInterviewReviewing
+  | CodeReviewInterviewFollowUp
+  | CodeReviewInterviewFinished;
+
+/**
+ * POST /interviews/code-review/{interviewId}/review → 202
+ * 평가는 기존 면접처럼 비동기로 하고, 결과는 CodeReviewPolling 으로 조회한다.
+ */
+type CodeReviewSubmitRequest = {
+  comments: ReviewCommentInput[];
+  summary: string;
+};
+
+/** POST /interviews/code-review/{interviewId}/questions/{questionId}/answers → 202 */
+type CodeReviewAnswerRequest = {
+  answer: string;
+};
+
+/**
+ * 리뷰와 꼬리질문 답변의 평가 결과. 리뷰 제출도 답변 하나로 보고 등급을 매겨서 구조가 같다.
+ * COMPLETED 이면 늘 FOLLOW_UP 이고, 마지막 꼬리질문의 답변이면 FINISHED 와 함께 다음 질문이 null 이다.
+ */
+type CodeReviewStepResult =
+  | {
+      interview_state: "IN_PROGRESS";
+      stage: "FOLLOW_UP";
+      cur_answer_rank: AnswerScore;
+      next_question_id: number;
+      next_question: string;
+    }
+  | {
+      interview_state: "FINISHED";
+      stage: "FOLLOW_UP";
+      cur_answer_rank: AnswerScore;
+      next_question_id: null;
+      next_question: null;
+    };
+
+/**
+ * GET /interviews/code-review/{interviewId}/review 와
+ * GET /interviews/code-review/{interviewId}/questions/{questionId}. TEXT 전용이라 TTS 상태는 없다
+ */
+type CodeReviewPolling =
+  | { proceed_state: "LLM_PENDING" }
+  | { proceed_state: "LLM_FAILED" }
+  | ({ proceed_state: "COMPLETED" } & CodeReviewStepResult);
+
+type CorePointResult = CorePoint & {
+  is_found: boolean;
+  /** 찾은 코멘트. 총평에서만 찾았으면 빈 배열이다 */
+  matched_comment_ids: number[];
+};
+
+type CommentEvaluation = {
+  comment_id: number;
+  verdict: CommentVerdict;
+  /** MATCHED 일 때만 값이 있다 */
+  matched_point_ids: number[];
+  reason: string;
+};
+
+type CodeReviewFollowUpFeedback = CodeReviewFollowUp & {
+  answer_rank: AnswerScore;
+  answer_feedback: string;
+};
+
+/** GET /interviews/code-review/{interviewId}/report. 면접이 끝나기 전에는 409 */
+type CodeReviewReport = {
+  interview_id: number;
+  difficulty: CodeReviewDifficulty;
+  problem: CodeReviewProblem;
+  /** 0~100 */
+  total_score: number;
+  total_feedback: string;
+  difficulty_comment: string;
+  review: CodeReviewSubmittedReview & {
+    /** 추가로 유효한 지적(가산점)을 반영한 최종 등급 */
+    answer_rank: AnswerScore;
+    answer_feedback: string;
+  };
+  core_points: CorePointResult[];
+  /** review.comments 의 모든 코멘트에 하나씩 있다 */
+  comment_evaluations: CommentEvaluation[];
+  core_found_count: number;
+  core_total_count: number;
+  extra_valid_count: number;
+  feedbacks: CodeReviewFollowUpFeedback[];
+  /** 회원 점수와 등급(랭킹). 기존 면접 리포트와 같은 필드다 */
+  user_cur_score: number;
+  user_prev_score: number;
+  user_cur_rank: string;
+  user_prev_rank: string;
+};
+
+export type {
+  StartCodeReviewInterviewResponse,
+  CodeReviewLanguage,
+  CodeReviewDifficulty,
+  CodeReviewStage,
+  LineRange,
+  CorePoint,
+  ReviewCommentInput,
+  ReviewComment,
+  CommentVerdict,
+  CodeReviewProblem,
+  CodeReviewSubmittedReview,
+  CodeReviewFollowUp,
+  CodeReviewInterviewReviewing,
+  CodeReviewInterviewFollowUp,
+  CodeReviewInterviewFinished,
+  CodeReviewInterview,
+  CodeReviewSubmitRequest,
+  CodeReviewAnswerRequest,
+  CodeReviewStepResult,
+  CodeReviewPolling,
+  CorePointResult,
+  CommentEvaluation,
+  CodeReviewFollowUpFeedback,
+  CodeReviewReport
+};
