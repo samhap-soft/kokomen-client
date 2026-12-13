@@ -1,0 +1,25 @@
+/** 리뷰 제출 1개 + 꼬리질문 답변 3개. 제출 1개당 TEXT 토큰 1개 */
+export const CODE_REVIEW_MAX_QUESTION_COUNT: number = 4;
+export const CODE_REVIEW_MAX_TOKEN_COUNT: number = CODE_REVIEW_MAX_QUESTION_COUNT;
+
+/** 서버가 검증하는 입력 상한. 본문과 답변의 하한은 공백 아닌 글자 1자이다 */
+export const CODE_REVIEW_LIMITS: {
+  maxCommentCount: number;
+  maxCommentBodyLength: number;
+  maxSummaryLength: number;
+  maxAnswerLength: number;
+} = {
+  maxCommentCount: 30,
+  maxCommentBodyLength: 1000,
+  maxSummaryLength: 2000,
+  maxAnswerLength: 3000
+};
+
+/**
+ * 코드 리뷰 면접을 고를 수 있는지.
+ *
+ * API 가 아직 없어서 목을 켠 개발 서버(yarn dev:mock)에서만 연다.
+ * 백엔드가 dev 에 배포되면 시스템 설계처럼 배포 환경 변수 조건을 더한다.
+ */
+export const IS_CODE_REVIEW_AVAILABLE: boolean =
+  process.env.NEXT_PUBLIC_API_MOCKING === "enabled";
