@@ -400,10 +400,12 @@ export const codeReviewHandlers: RequestHandler[] = [
   }),
 
   http.post(`${BASE}/:interviewId/review`, async ({ params, request }) => {
+    // 본문을 먼저 읽는다. 단계 검사와 상태 변경 사이에 await 가 있으면 겹친 요청이 둘 다 통과한다
+    const body = await request.json().catch(() => null);
     const state = findState(params.interviewId);
     if (!state) return notFound();
     if (getPhase(state).name !== "WRITING") return conflict("이미 리뷰를 제출했어요.");
-    const parsed = parseReviewRequest(await request.json().catch(() => null));
+    const parsed = parseReviewRequest(body);
     if (!parsed.ok) return badRequest(parsed.message);
     state.review = {
       comments: toComments(parsed.value.comments),
@@ -430,6 +432,8 @@ export const codeReviewHandlers: RequestHandler[] = [
   }),
 
   http.post(`${BASE}/:interviewId/questions/:questionId/answers`, async ({ params, request }) => {
+    // 리뷰 제출과 같은 이유로 본문을 먼저 읽고, 검사부터 상태 변경까지는 await 없이 잇는다
+    const body = await request.json().catch(() => null);
     const state = findState(params.interviewId);
     if (!state) return notFound();
     const phase = getPhase(state);
@@ -439,7 +443,7 @@ export const codeReviewHandlers: RequestHandler[] = [
     if (state.answers.some((item) => item.question_id === phase.question_id)) {
       return conflict("이미 답변을 제출했어요.");
     }
-    const parsed = parseAnswerRequest(await request.json().catch(() => null));
+    const parsed = parseAnswerRequest(body);
     if (!parsed.ok) return badRequest(parsed.message);
     state.answers.push({
       question_id: phase.question_id,

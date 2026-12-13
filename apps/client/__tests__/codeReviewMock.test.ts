@@ -343,6 +343,34 @@ describe("코드 리뷰 면접 목", () => {
       expect((report.data as CodeReviewReport).core_points).toHaveLength(3);
     });
 
+    it("리뷰 제출이 겹치면 하나만 받고 나머지는 409 다", async () => {
+      const id = await startInterview();
+
+      const responses = await Promise.all([
+        call("POST", `/${id}/review`, EXAMPLE_REVIEW),
+        call("POST", `/${id}/review`, EXAMPLE_REVIEW)
+      ]);
+
+      expect(responses.map(({ status }) => status).sort()).toEqual([202, 409]);
+      expect((await call("GET", `/${id}`)).data).toMatchObject({ cur_question_count: 1 });
+    });
+
+    it("같은 꼬리질문의 답변 제출이 겹치면 하나만 받고 나머지는 409 다", async () => {
+      const id = await startInterview();
+      await call("POST", `/${id}/review`, EXAMPLE_REVIEW);
+      await finishEvaluation(`/${id}/review`);
+      const answer = { answer: longAnswer("락") };
+
+      const responses = await Promise.all([
+        call("POST", `/${id}/questions/1/answers`, answer),
+        call("POST", `/${id}/questions/1/answers`, answer)
+      ]);
+
+      expect(responses.map(({ status }) => status).sort()).toEqual([202, 409]);
+      // 리뷰 1개 + 답변 1개. 겹친 요청이 답변을 한 번 더 쌓지 않는다
+      expect((await call("GET", `/${id}`)).data).toMatchObject({ cur_question_count: 2 });
+    });
+
     it("제출하지 않은 질문의 결과는 현재 질문이면 LLM_FAILED, 아직 없는 질문이면 404 다", async () => {
       const id = await startInterview();
       await call("POST", `/${id}/review`, EXAMPLE_REVIEW);
