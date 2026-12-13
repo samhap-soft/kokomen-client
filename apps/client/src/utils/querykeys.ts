@@ -63,6 +63,16 @@ const systemDesignKeys: QueryKeyFactory<SystemDesignMethods> = {
     [...systemDesignKeys.all, id, "report"] as const
 };
 
+// 코드 리뷰 면접 (API 초안, 백엔드 작업 전에는 MSW 목으로 동작)
+type CodeReviewMethods = {
+  byInterviewId: (id: number | string) => QueryKey;
+};
+const codeReviewKeys: QueryKeyFactory<CodeReviewMethods> = {
+  all: ["codeReview"] as const,
+  byInterviewId: (id: number | string): QueryKey =>
+    [...codeReviewKeys.all, id] as const
+};
+
 // 인터뷰 루트 질문 관련 도메인
 type InterviewQuestionMethods = {
   byCategory: (category: string) => QueryKey;
@@ -186,6 +196,7 @@ export {
   interviewHistoryKeys,
   interviewKeys,
   systemDesignKeys,
+  codeReviewKeys,
   interviewQuestionKeys,
   memberKeys,
   archiveKeys,
@@ -205,5 +216,6 @@ export {
   type AdminQuestionMethods,
   type AdminPaymentMethods,
   type InterviewQuestionMethods,
-  type SystemDesignMethods
+  type SystemDesignMethods,
+  type CodeReviewMethods
 };
