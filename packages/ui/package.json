@@ -9,7 +9,8 @@
   "exports": {
     ".": "./src/components/index.ts",
     "./domains": "./src/components/domains/index.ts",
-    "./systemDesign": "./src/components/domains/systemDesign/index.ts"
+    "./systemDesign": "./src/components/domains/systemDesign/index.ts",
+    "./codeReview": "./src/components/domains/codeReview/index.ts"
   },
   "dependencies": {
     "@kokomen/utils": "workspace:*",
