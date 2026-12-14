@@ -51,9 +51,23 @@ export const writeAnswerDraft = <T>(
   }
 };
 
-export const clearAnswerDraft = (interviewId: number | string): void => {
+/** progressKey 를 주면 그 진행 키의 초안만 지우고, 주지 않으면 면접의 초안을 진행 키와 상관없이 지운다 */
+export const clearAnswerDraft = (
+  interviewId: number | string,
+  progressKey?: string
+): void => {
   try {
-    window.localStorage.removeItem(getStorageKey(interviewId));
+    const storageKey = getStorageKey(interviewId);
+    if (progressKey !== undefined) {
+      const raw = window.localStorage.getItem(storageKey);
+      if (
+        !raw ||
+        (JSON.parse(raw) as StoredDraft<unknown>).progressKey !== progressKey
+      ) {
+        return;
+      }
+    }
+    window.localStorage.removeItem(storageKey);
   } catch {
     // localStorage 를 쓸 수 없으면 지울 것도 없다
   }

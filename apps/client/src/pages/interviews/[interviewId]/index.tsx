@@ -24,7 +24,20 @@ const SystemDesignInterviewRoom = dynamic(
   }
 );
 
-type InterviewRoomType = "BASIC" | "CODE" | "SYSTEM_DESIGN";
+// 코드 리뷰 방도 기본 면접에서는 내려받지 않도록 따로 나눈다
+// eslint-disable-next-line @rushstack/typedef-var
+const CodeReviewInterviewRoom = dynamic(
+  () =>
+    import("@/domains/codeReview/components/codeReviewRoom").then(
+      (module) => module.CodeReviewInterviewRoom
+    ),
+  {
+    ssr: false,
+    loading: () => <LoadingFullScreen className="h-screen w-screen" />
+  }
+);
+
+type InterviewRoomType = "BASIC" | "CODE" | "SYSTEM_DESIGN" | "CODE_REVIEW";
 
 type InterviewPageProps = {
   interviewId: number;
@@ -34,7 +47,7 @@ type InterviewPageProps = {
 };
 
 /**
- * 면접실. 유형(기본 · 라이브 코딩 · 시스템 설계)은 같은 라우트에서 `type` 쿼리로 나눈다.
+ * 면접실. 유형(기본 · 라이브 코딩 · 시스템 설계 · 코드 리뷰)은 같은 라우트에서 `type` 쿼리로 나눈다.
  * 공통 화면(입장 화면 · 영상 타일 · 조작 바)은 InterviewRoomLayout 이 맡는다.
  */
 export default function InterviewPage({
@@ -53,6 +66,8 @@ export default function InterviewPage({
       />
       {roomType === "SYSTEM_DESIGN" ? (
         <SystemDesignInterviewRoom interviewId={interviewId} />
+      ) : roomType === "CODE_REVIEW" ? (
+        <CodeReviewInterviewRoom interviewId={interviewId} />
       ) : (
         <BasicInterviewRoom
           interviewId={interviewId}
@@ -89,11 +104,18 @@ export const getServerSideProps: GetServerSideProps<InterviewPageProps> = async 
   }
 
   const roomType: InterviewRoomType =
-    rawType === "CODE" || rawType === "SYSTEM_DESIGN" ? rawType : "BASIC";
+    rawType === "CODE" ||
+    rawType === "SYSTEM_DESIGN" ||
+    rawType === "CODE_REVIEW"
+      ? rawType
+      : "BASIC";
+  // 시스템 설계와 코드 리뷰는 TEXT 전용이고 분야(category)가 없다
+  const isTextOnlyRoom =
+    roomType === "SYSTEM_DESIGN" || roomType === "CODE_REVIEW";
 
   // 헤더의 "프론트엔드 모의면접" 같은 제목. 못 가져와도 면접은 진행한다
   const categoryTitle =
-    roomType !== "SYSTEM_DESIGN" && rawCategory
+    !isTextOnlyRoom && rawCategory
       ? await getCategories(context)
           .then(
             (response) =>
@@ -106,8 +128,7 @@ export const getServerSideProps: GetServerSideProps<InterviewPageProps> = async 
   return {
     props: {
       interviewId: parsedInterviewId,
-      // 시스템 설계는 TEXT 전용이다
-      mode: roomType === "SYSTEM_DESIGN" ? "TEXT" : (rawMode as InterviewMode),
+      mode: isTextOnlyRoom ? "TEXT" : (rawMode as InterviewMode),
       roomType,
       categoryTitle
     }
