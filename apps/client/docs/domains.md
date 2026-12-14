@@ -98,15 +98,16 @@ API 명세는 dev 백엔드 문서(https://api-dev.kokomen.kr/docs/index.html) 5
 ## codeReview (코드 리뷰 면접)
 
 PR 을 리뷰하듯 코드의 줄마다 코멘트를 달고(리뷰 1개), 면접관의 꼬리질문 3개에 답한다. TEXT 전용.
-백엔드가 아직 없어서 API 는 초안이고, `yarn dev:mock` 의 MSW 목만 응답한다. 리뷰 작성(코드 뷰어 · 코멘트 · 총평 제출 · 평가 대기), 꼬리질문 답변, 완료 화면까지 있고 리포트 화면(`/interviews/{id}/code-review-report`)은 아직 없다.
+백엔드가 아직 없어서 API 는 초안이고, `yarn dev:mock` 의 MSW 목만 응답한다. 리뷰 작성(코드 뷰어 · 코멘트 · 총평 제출 · 평가 대기), 꼬리질문 답변, 완료 화면, 리포트 화면(`/interviews/{id}/code-review-report`)까지 있다.
 
 | 파일 | 역할 |
 |------|------|
 | `api/index.ts` | API(`/interviews/code-review/...`). 리뷰와 꼬리질문 답변은 202 로 받고 1초마다 폴링한다(리뷰와 1~2번째 답변은 30번, 마지막 답변은 90번). 타입은 `@kokomen/types` 의 `interviews/codeReview.ts` |
 | `utils/splitCodeLines.ts` | 줄 번호 기준(`code.split("\n")`, 1부터). 코드 뷰어와 목의 줄 범위 검증이 같은 함수를 쓴다 |
-| `constants.ts` | 최대 질문 수 · 토큰 수 · 입력 상한 · 노출 여부(`IS_CODE_REVIEW_AVAILABLE`, 목을 켠 개발 서버에서만 true) · 리포트 경로(`getCodeReviewReportPath`, 경로를 적는 곳은 여기뿐이다) |
+| `constants.ts` | 최대 질문 수 · 토큰 수 · 입력 상한 · 노출 여부(`IS_CODE_REVIEW_AVAILABLE`, 목을 켠 개발 서버에서만 true) · 리포트 경로(`getCodeReviewReportPath`)와 면접실 경로(`getCodeReviewRoomPath`). 경로를 적는 곳은 여기뿐이다 |
 | `components/codeReviewRoom.tsx` | 면접실(stage 배치). 페이지에서 dynamic import 해서 기본 면접에 싣지 않는다 |
 | `components/reviewSubmitModal.tsx` | 제출 확인 모달(제출한 뒤에는 코멘트와 총평을 고칠 수 없다) |
+| `components/codeReviewReport.tsx` | 리포트 화면(`CodeReviewReportView`). 페이지는 `pages/interviews/[interviewId]/code-review-report.tsx`(SEO noindex) |
 | `hooks/useCodeReviewInterview.ts` | 면접 조회 + 리뷰 평가 mutation(`evaluateMutation`) + 꼬리질문 답변 mutation(`answerMutation`), 면접실이 보여 줄 단계(`getReviewPhase`) |
 | `hooks/useReviewDraft.ts` | 제출 전 코멘트 · 총평 상태와 초안 저장(아래 참고) |
 | `hooks/useFollowUpDraft.ts` | 꼬리질문 답변 입력과 초안 저장(진행 키가 질문 ID, 아래 참고) |
@@ -148,6 +149,21 @@ PR 을 리뷰하듯 코드의 줄마다 코멘트를 달고(리뷰 1개), 면접
 - 답변 초안은 `useFollowUpDraft` 가 `useAnswerDraft` 로 저장한다. 키는 리뷰 초안과 같은 `kokomen:interview-draft:{interviewId}` 이고 진행 키는 질문 ID 이다. 다른 질문의 초안은 불러오지 않는다. 초안은 제출이 받아들여질 때가 아니라 평가가 성공했을 때 해당 진행 키만 지운다(평가가 실패한 뒤 새로고침해도 같은 답변을 다시 제출할 수 있어야 해서이다). 서버가 이미 평가를 끝낸 질문(`prev_questions_and_answers`)의 초안은 면접 조회가 올 때마다 지운다. 대기 초과 뒤 재조회로 다음 질문이 열려서 평가 성공을 받지 못한 질문도 이때 정리된다. `FINISHED` 가 되면 이 면접의 초안을 모두 지운다. 리뷰 초안 정리(`REVIEW` 키만 지움)는 답변 초안을 지우지 않는다.
 - `FINISHED` 에서는 "수고했어요"와 "질문 N개를 모두 마쳤어요"를 보여 주고, "리포트 보기"가 `getCodeReviewReportPath(id)` 로 `router.replace` 한다(`InterviewFinishModal` 과 같은 방식이어서 뒤로 가기로 끝난 면접실에 돌아오지 않는다). 이미 끝난 면접을 다시 열면 입장 없이 이 화면을 보여 준다.
 - 면접 중에 새로고침이나 이탈을 하면 확인창이 뜨는 조건(`useInterviewDraftGuard`)에 답변 입력도 포함한다.
+
+### 리포트 화면
+
+`/interviews/{id}/code-review-report` 는 브라우저에서 `GET /interviews/code-review/{id}/report`(`getCodeReviewReport`, 쿼리 키 `codeReviewKeys.reportByInterviewId`)를 조회해서 그린다. 구성은 시스템 설계 리포트와 같은 카드 · 배지 규칙을 따른다. 위에서부터 순서는 다음과 같다.
+
+1. 종합 평가: 총점, 랭킹 점수 변화(`랭킹 점수 +N점`, 시스템 설계 리포트와 같은 표시), 리뷰 등급(`review.answer_rank`), "핵심 포인트 3개 중 1개 발견, 추가로 유효한 지적 2개", 총평 피드백, 난이도 코멘트.
+2. 핵심 포인트: 발견 · 놓침 배지, 종류(BUG · IMPROVEMENT), 줄 범위, 설명. 찾은 포인트는 `matched_comment_ids` 의 코멘트마다 "L23 코멘트로 이동" 버튼이 있고, 총평에서만 찾은 포인트(`matched_comment_ids` 가 빔)는 "총평에서 지적했어요."를 보여 준다.
+3. 내 리뷰와 판정: 읽기 전용 코드 뷰어에 코멘트가 원래 줄 아래에 있고, 코멘트마다 판정 배지와 이유(`reason`)가 붙는다. `is_found` 가 false 인 핵심 포인트의 `line_range` 는 줄 배경(warning 토큰)으로 강조한다.
+4. 내 총평: 총평 원문(비었으면 안내)과 리뷰 피드백(`review.answer_feedback`).
+5. 꼬리질문: 질문별 질문 · 답변 · 등급 · 피드백.
+
+- 판정 배지의 문구와 색은 `@kokomen/ui/codeReview` 의 `CommentVerdictBadge` 한 곳(`commentVerdictBadge.tsx` 의 표)에 있다. `MATCHED` 핵심 포인트 발견(success), `VALID_EXTRA` 유효한 추가 지적(brand), `MINOR` 사소한 지적(neutral), `INVALID` 근거 없는 지적(error).
+- 코드 뷰어(`CodeReviewViewer`)는 리포트용으로 두 가지를 받는다. `ViewerComment.evaluation`(`verdict`, `reason`)이 있으면 코멘트 카드에 배지와 이유를 붙이고, `missedRanges` 에 준 줄은 강조한다(강조한 줄 번호 옆에 스크린리더용 "(놓친 핵심 포인트)"를 둔다). 리포트에서는 `readOnly` 라서 편집 콜백은 쓰이지 않는다.
+- "코멘트로 이동"은 같은 화면의 코멘트(`article` 의 id)로 `scrollToReviewComment` 가 스크롤하고 초점을 옮긴다. 움직임 줄이기 설정이면 부드럽게 스크롤하지 않는다.
+- 오류: 면접이 끝나지 않았으면(409) "면접이 아직 끝나지 않았어요."와 면접실(`getCodeReviewRoomPath`) 링크를 보여 준다. 그 밖의 오류는 시스템 설계 리포트와 같은 안내와 "면접 메인으로" 링크이다. 4xx 는 다시 요청해도 같은 응답이라 재시도하지 않아서 409 안내가 바로 나온다.
 
 ---
 
