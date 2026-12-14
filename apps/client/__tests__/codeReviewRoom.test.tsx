@@ -546,6 +546,34 @@ describe("코드 리뷰 면접실", () => {
     expect(screen.getByRole("button", { name: "리뷰 제출" })).toBeEnabled();
   });
 
+  it("빈 입력창을 연 채 제출했다가 거절되어 돌아와도 입력창이 다시 열리지 않는다", async () => {
+    await startRoom();
+    server.use(
+      http.post(`${BASE_URL}/:interviewId/review`, () =>
+        HttpResponse.json(
+          { message: "코멘트는 30개까지 달 수 있어요." },
+          { status: 400 }
+        )
+      )
+    );
+    fireEvent.change(screen.getByRole("textbox", { name: "전체 총평" }), {
+      target: { value: "총평입니다." }
+    });
+    pressLine(10);
+    expect(
+      screen.getByRole("textbox", { name: "L10 코멘트" })
+    ).toBeInTheDocument();
+
+    await submitReview();
+
+    expect(
+      await screen.findByText("코멘트는 30개까지 달 수 있어요.")
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("textbox", { name: "L10 코멘트" })
+    ).not.toBeInTheDocument();
+  });
+
   it("이미 제출했다는 409 도 message 를 그대로 보여 준다", async () => {
     await startRoom();
     server.use(

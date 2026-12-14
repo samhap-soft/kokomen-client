@@ -80,6 +80,10 @@ export function CodeReviewViewer({
   );
   // 제출해서 읽기 전용이 되면 열려 있던 입력창은 없는 것으로 본다
   const selection = readOnly ? IDLE_LINE_SELECTION : rawSelection;
+  // 실제 선택 상태도 비운다. 제출이 거절되어 작성 화면으로 돌아와도 빈 입력창이 다시 열리지 않는다
+  useEffect(() => {
+    if (readOnly) dispatch({ type: "cancel" });
+  }, [readOnly]);
   const range = getSelectedRange(selection);
   const commentsByEndLine = useMemo(() => groupByEndLine(comments), [comments]);
   const isDragging = selection.status === "dragging";
