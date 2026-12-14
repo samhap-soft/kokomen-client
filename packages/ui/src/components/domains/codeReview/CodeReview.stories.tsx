@@ -88,10 +88,12 @@ const SAMPLE_COMMENTS: ViewerComment[] = [
 
 function InteractiveViewer({
   initialComments,
-  readOnly = false
+  readOnly = false,
+  missedRanges
 }: {
   initialComments: ViewerComment[];
   readOnly?: boolean;
+  missedRanges?: LineRange[];
 }): JSX.Element {
   const [comments, setComments] = useState<ViewerComment[]>(initialComments);
   return (
@@ -100,6 +102,7 @@ function InteractiveViewer({
         fileName="OrderService.java"
         lines={SAMPLE_LINES}
         comments={comments}
+        missedRanges={missedRanges}
         readOnly={readOnly}
         maxCommentLength={1000}
         onAddComment={(comment: LineRange & { body: string }) =>
@@ -135,6 +138,52 @@ export const ViewerWithComments: Story = {
 /** 제출한 뒤에는 코드와 코멘트만 보인다 */
 export const ViewerReadOnly: Story = {
   render: () => <InteractiveViewer initialComments={SAMPLE_COMMENTS} readOnly />
+};
+
+/** 리포트에서는 코멘트마다 판정 배지와 이유가 붙고, 놓친 핵심 포인트의 줄은 배경색으로 강조한다 */
+const SAMPLE_EVALUATED_COMMENTS: ViewerComment[] = [
+  {
+    ...SAMPLE_COMMENTS[0],
+    evaluation: {
+      verdict: "VALID_EXTRA",
+      reason:
+        "없는 상품이면 get() 에서 NoSuchElementException 이 나서 500 오류가 되고, 요구사항의 안내 문구를 보여 주지 못해요."
+    }
+  },
+  {
+    ...SAMPLE_COMMENTS[1],
+    evaluation: {
+      verdict: "MATCHED",
+      reason: "요구사항과 코드를 비교해야 찾을 수 있는 핵심 문제를 짚었어요."
+    }
+  },
+  {
+    ...SAMPLE_COMMENTS[2],
+    evaluation: {
+      verdict: "MINOR",
+      reason: "맞는 지적이지만 동작에는 영향이 없는 정리 수준이에요."
+    }
+  },
+  {
+    id: 4,
+    start_line: 15,
+    end_line: 15,
+    body: "변수 이름을 `price` 로 바꿔 주세요.",
+    evaluation: {
+      verdict: "INVALID",
+      reason: "코드와 요구사항에서 근거를 찾을 수 없는 지적이에요."
+    }
+  }
+];
+
+export const ViewerReport: Story = {
+  render: () => (
+    <InteractiveViewer
+      initialComments={SAMPLE_EVALUATED_COMMENTS}
+      readOnly
+      missedRanges={[{ start_line: 8, end_line: 10 }]}
+    />
+  )
 };
 
 export const Header: StoryObj<typeof PullRequestHeader> = {

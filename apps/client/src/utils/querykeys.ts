@@ -66,11 +66,14 @@ const systemDesignKeys: QueryKeyFactory<SystemDesignMethods> = {
 // 코드 리뷰 면접이다. API 가 초안이므로 백엔드 작업 전에는 MSW 목으로 동작한다
 type CodeReviewMethods = {
   byInterviewId: (id: number | string) => QueryKey;
+  reportByInterviewId: (id: number | string) => QueryKey;
 };
 const codeReviewKeys: QueryKeyFactory<CodeReviewMethods> = {
   all: ["codeReview"] as const,
   byInterviewId: (id: number | string): QueryKey =>
-    [...codeReviewKeys.all, id] as const
+    [...codeReviewKeys.all, id] as const,
+  reportByInterviewId: (id: number | string): QueryKey =>
+    [...codeReviewKeys.all, id, "report"] as const
 };
 
 // 인터뷰 루트 질문 관련 도메인
