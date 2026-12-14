@@ -1,0 +1,259 @@
+import type { LineRange } from "@kokomen/types";
+import {
+  Fragment,
+  JSX,
+  KeyboardEvent,
+  MouseEvent,
+  useEffect,
+  useMemo,
+  useReducer
+} from "react";
+import { cn } from "../../../utils";
+import { CommentComposer } from "./commentComposer";
+import {
+  getSelectedRange,
+  IDLE_LINE_SELECTION,
+  lineSelectionReducer
+} from "./lineSelection";
+import { ReviewCommentItem, ViewerComment } from "./reviewCommentItem";
+
+export interface CodeReviewViewerProps {
+  fileName: string;
+  /** 줄 번호는 1부터이고 배열 순서와 같다 */
+  lines: string[];
+  comments: ViewerComment[];
+  /** true 이면 줄 선택과 코멘트 추가 · 수정 · 삭제를 막고 코드와 코멘트만 보여 준다 */
+  readOnly?: boolean;
+  /** false 이면(코멘트 수 상한) 줄 번호를 눌러도 새 코멘트 입력창이 열리지 않는다 */
+  canAddComment?: boolean;
+  maxCommentLength: number;
+  // eslint-disable-next-line no-unused-vars
+  onAddComment: (comment: LineRange & { body: string }) => void;
+  // eslint-disable-next-line no-unused-vars
+  onUpdateComment: (id: number, body: string) => void;
+  // eslint-disable-next-line no-unused-vars
+  onDeleteComment: (id: number) => void;
+  /** 열려 있는 입력창에 아직 추가하지 않은 본문이 있는지 알린다. 부모가 제출을 막을 때 쓴다 */
+  // eslint-disable-next-line no-unused-vars
+  onUnsavedCommentChange?: (hasUnsavedComment: boolean) => void;
+}
+
+/** 끝 줄이 같은 코멘트는 그 줄 아래에 모은다. 시작 줄이 빠른 순, 같으면 단 순서다 */
+const groupByEndLine = (
+  comments: ViewerComment[]
+): Map<number, ViewerComment[]> => {
+  const groups = new Map<number, ViewerComment[]>();
+  const sorted = [...comments].sort(
+    (a, b) => a.start_line - b.start_line || a.id - b.id
+  );
+  for (const comment of sorted) {
+    groups.set(comment.end_line, [
+      ...(groups.get(comment.end_line) ?? []),
+      comment
+    ]);
+  }
+  return groups;
+};
+
+/**
+ * GitHub 의 Files changed 처럼 새 파일 하나를 줄마다 한 행인 표로 그린다(모든 줄이 추가된 줄이다).
+ * 줄 번호를 누르면 한 줄, Shift+클릭이나 드래그면 여러 줄을 골라 끝 줄 아래에 코멘트 입력창을 연다.
+ *
+ * 고르는 동작은 lineSelectionReducer 가 맡고, 코멘트 목록은 부모가 갖는다.
+ * 문법 하이라이팅은 하지 않는다. 줄 사이에 코멘트를 끼워 넣어야 해서 Monaco 를 쓰지 않는다.
+ */
+export function CodeReviewViewer({
+  fileName,
+  lines,
+  comments,
+  readOnly = false,
+  canAddComment = true,
+  maxCommentLength,
+  onAddComment,
+  onUpdateComment,
+  onDeleteComment,
+  onUnsavedCommentChange
+}: CodeReviewViewerProps): JSX.Element {
+  const [rawSelection, dispatch] = useReducer(
+    lineSelectionReducer,
+    IDLE_LINE_SELECTION
+  );
+  // 제출해서 읽기 전용이 되면 열려 있던 입력창은 없는 것으로 본다
+  const selection = readOnly ? IDLE_LINE_SELECTION : rawSelection;
+  // 실제 선택 상태도 비운다. 제출이 거절되어 작성 화면으로 돌아와도 빈 입력창이 다시 열리지 않는다
+  useEffect(() => {
+    if (readOnly) dispatch({ type: "cancel" });
+  }, [readOnly]);
+  const range = getSelectedRange(selection);
+  const commentsByEndLine = useMemo(() => groupByEndLine(comments), [comments]);
+  const isDragging = selection.status === "dragging";
+
+  // 뷰어 안(입력창 포함)에서 누른 Esc 만 입력창을 닫는다. 제출 확인 모달처럼 다른 곳의 Esc 가 쓰던 본문을 지우면 안 된다
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+    if (event.key === "Escape" && !event.defaultPrevented) {
+      dispatch({ type: "cancel" });
+    }
+  };
+
+  useEffect(() => {
+    if (!isDragging) return;
+    const handleMouseUp = (): void => dispatch({ type: "release" });
+    window.addEventListener("mouseup", handleMouseUp);
+    return () => window.removeEventListener("mouseup", handleMouseUp);
+  }, [isDragging]);
+
+  const handleMouseDown = (
+    event: MouseEvent<HTMLButtonElement>,
+    line: number
+  ): void => {
+    if (event.button !== 0) return;
+    // 글자 선택이 시작되면 드래그로 범위를 고르는 동작과 겹친다
+    event.preventDefault();
+    dispatch({ type: "press", line, extend: event.shiftKey });
+  };
+
+  // 키보드(Enter, Space)로 누른 클릭은 mousedown 이 없어서 detail 이 0이다. 이때는 한 번에 누르고 뗀다
+  const handleKeyboardClick = (
+    event: MouseEvent<HTMLButtonElement>,
+    line: number
+  ): void => {
+    if (event.detail !== 0) return;
+    dispatch({ type: "press", line, extend: event.shiftKey });
+    dispatch({ type: "release" });
+  };
+
+  const renderThread = (endLine: number): JSX.Element | null => {
+    const threadComments = commentsByEndLine.get(endLine) ?? [];
+    const composingRange =
+      selection.status === "composing" && range?.end_line === endLine
+        ? range
+        : null;
+    if (threadComments.length === 0 && composingRange === null) return null;
+    return (
+      <tr>
+        <td colSpan={3} className="border-y border-border bg-bg-layout p-3">
+          <div className="flex flex-col gap-2">
+            {threadComments.map((comment) =>
+              selection.status === "editing" &&
+              selection.commentId === comment.id ? (
+                <CommentComposer
+                  key={comment.id}
+                  range={comment}
+                  initialBody={comment.body}
+                  submitLabel="수정 완료"
+                  maxLength={maxCommentLength}
+                  onSubmit={(body) => {
+                    onUpdateComment(comment.id, body);
+                    dispatch({ type: "cancel" });
+                  }}
+                  onCancel={() => dispatch({ type: "cancel" })}
+                  onDirtyChange={onUnsavedCommentChange}
+                />
+              ) : (
+                <ReviewCommentItem
+                  key={comment.id}
+                  comment={comment}
+                  readOnly={readOnly}
+                  onEdit={() =>
+                    dispatch({ type: "edit", commentId: comment.id })
+                  }
+                  onDelete={() => onDeleteComment(comment.id)}
+                />
+              )
+            )}
+            {composingRange && (
+              <CommentComposer
+                range={composingRange}
+                submitLabel="코멘트 추가"
+                maxLength={maxCommentLength}
+                onSubmit={(body) => {
+                  onAddComment({ ...composingRange, body });
+                  dispatch({ type: "cancel" });
+                }}
+                onCancel={() => dispatch({ type: "cancel" })}
+                onDirtyChange={onUnsavedCommentChange}
+              />
+            )}
+          </div>
+        </td>
+      </tr>
+    );
+  };
+
+  return (
+    <div
+      onKeyDown={handleKeyDown}
+      className="overflow-hidden rounded-xl border border-border bg-bg-base"
+    >
+      <div className="border-b border-border bg-bg-layout px-4 py-2 font-mono text-sm text-text-primary">
+        {fileName}
+      </div>
+      <table
+        aria-label={`${fileName} 변경 내용`}
+        className={cn(
+          "w-full table-fixed border-collapse font-mono text-[13px] leading-5",
+          isDragging && "select-none"
+        )}
+      >
+        <colgroup>
+          <col className="w-14" />
+          <col className="w-6" />
+          <col />
+        </colgroup>
+        <tbody>
+          {lines.map((text, index) => {
+            const line = index + 1;
+            const isSelected =
+              range !== null &&
+              line >= range.start_line &&
+              line <= range.end_line;
+            return (
+              <Fragment key={line}>
+                <tr
+                  data-line={line}
+                  data-selected={isSelected || undefined}
+                  onMouseEnter={() => dispatch({ type: "enter", line })}
+                  className={
+                    isSelected ? "bg-primary-bg-light" : "bg-success-bg"
+                  }
+                >
+                  <td
+                    className={cn(
+                      "border-r border-border px-2 text-right align-top tabular-nums select-none",
+                      isSelected
+                        ? "bg-primary-bg-light-hover"
+                        : "bg-success-bg-hover"
+                    )}
+                  >
+                    {readOnly ? (
+                      <span className="text-text-secondary">{line}</span>
+                    ) : (
+                      <button
+                        type="button"
+                        aria-label={`${line}번 줄에 코멘트 달기`}
+                        aria-pressed={isSelected}
+                        disabled={!canAddComment}
+                        onMouseDown={(event) => handleMouseDown(event, line)}
+                        onClick={(event) => handleKeyboardClick(event, line)}
+                        className="w-full cursor-pointer text-right text-text-secondary hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        {line}
+                      </button>
+                    )}
+                  </td>
+                  <td className="text-center text-success-text select-none">
+                    +
+                  </td>
+                  <td className="pr-4 break-words whitespace-pre-wrap text-text-primary">
+                    {text === "" ? " " : text}
+                  </td>
+                </tr>
+                {renderThread(line)}
+              </Fragment>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
