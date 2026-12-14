@@ -163,7 +163,7 @@ const KindIntro = ({
   steps: KindIntroStep[];
   notes: string[];
 }): JSX.Element => (
-  <div className="flex flex-col gap-8 rounded-[20px] border border-border bg-bg-elevated px-6 py-8 sm:px-[30px] sm:py-10">
+  <div className="flex flex-col gap-8 break-keep rounded-[20px] border border-border bg-bg-elevated px-6 py-8 sm:px-[30px] sm:py-10">
     <div className="flex flex-col gap-2.5">
       <h1 className="text-3xl font-bold text-text-primary">{title}</h1>
       <p className="text-lg text-text-tertiary">{description}</p>
@@ -396,7 +396,7 @@ const InterviewStartModal = ({
             </span>
           </div>
           {fixedProfile ? (
-            <ul className="text-sm text-text-description space-y-1 ml-5">
+            <ul className="text-sm text-text-description space-y-1 ml-5 break-keep">
               {fixedProfile.cautions.map((caution) => (
                 <li key={caution}>• {caution}</li>
               ))}
