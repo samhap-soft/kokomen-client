@@ -82,7 +82,14 @@ export const getReviewPhase = (
     case "NONE":
       return { name: "WRITING", error };
     case "LLM_FAILED":
-      return { name: "FAILED", message: FAILED_MESSAGE };
+      // 같은 리뷰를 다시 제출하는 요청 자체가 실패했다면(네트워크 오류, 400) 평가 실패 안내 대신 그 오류를 보여 준다
+      return {
+        name: "FAILED",
+        message:
+          error && !(evaluation.error instanceof CodeReviewEvaluationError)
+            ? error
+            : FAILED_MESSAGE
+      };
     case "LLM_PENDING":
       return error
         ? { name: "STALLED", message: error }

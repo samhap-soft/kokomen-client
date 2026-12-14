@@ -796,4 +796,46 @@ describe("코드 리뷰 면접실", () => {
     });
     expect(isReloadBlocked()).toBe(true);
   });
+
+  it.each([
+    [
+      "400 으로 거절되면 서버가 준 message 를 보여 준다",
+      () =>
+        HttpResponse.json(
+          { message: "코멘트는 30개까지 달 수 있어요." },
+          { status: 400 }
+        ),
+      "코멘트는 30개까지 달 수 있어요."
+    ],
+    [
+      "네트워크 오류로 실패하면 네트워크 안내를 보여 준다",
+      () => HttpResponse.error(),
+      "네트워크 상태를 확인한 뒤 다시 시도해 주세요."
+    ]
+  ])("평가에 실패한 리뷰의 다시 제출이 %s", async (_name, respond, message) => {
+    server.use(
+      http.get(`${BASE_URL}/:interviewId`, () =>
+        HttpResponse.json(reviewStageInterview(5, "LLM_FAILED"))
+      ),
+      http.post(`${BASE_URL}/:interviewId/review`, respond)
+    );
+    renderWithProviders(<CodeReviewInterviewRoom interviewId={5} />);
+    await joinRoom();
+    expect(
+      await screen.findByText(
+        "평가에 실패했어요. 같은 리뷰를 다시 제출해 주세요."
+      )
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "다시 제출하기" }));
+
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(
+      screen.queryByText("평가에 실패했어요. 같은 리뷰를 다시 제출해 주세요.")
+    ).not.toBeInTheDocument();
+    // 다시 눌러 볼 수 있다
+    expect(
+      screen.getByRole("button", { name: "다시 제출하기" })
+    ).toBeInTheDocument();
+  });
 });
