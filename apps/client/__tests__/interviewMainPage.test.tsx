@@ -1,3 +1,14 @@
+/**
+ * 코드 리뷰 탭은 목 모드에서만 열리고, 노출 여부는 모듈을 읽을 때 정해진다.
+ * 실행 환경 변수와 상관없이 닫힌 상태를 확인하도록 고정한다.
+ * 열린 상태는 interviewKindSelection.test.tsx 에서 확인한다.
+ * jest.mock 은 "@/" 별칭을 풀지 못해서 상대 경로로 적는다.
+ */
+jest.mock("../src/domains/codeReview/constants", () => ({
+  ...jest.requireActual("../src/domains/codeReview/constants"),
+  IS_CODE_REVIEW_AVAILABLE: false
+}));
+
 import "@testing-library/jest-dom";
 import InterviewMainPage from "@/pages/interviews";
 import { renderWithProviders } from "@/utils/test-utils";
@@ -229,5 +240,41 @@ describe("면접 메인 페이지 API 테스트", () => {
       },
       { timeout: 3000 }
     );
+  });
+});
+
+describe("면접 유형 탭 (목 모드가 아닐 때)", () => {
+  it("코드 리뷰 탭이 막혀 있어서 눌러도 기본 면접 화면이 그대로 남는다", () => {
+    renderWithProviders(
+      <InterviewMainPage
+        rankList={mockRankList}
+        categories={[
+          {
+            key: "test",
+            title: "test",
+            description: "test",
+            image_url: "https://test.com/test.png"
+          }
+        ]}
+        userInfo={null}
+      />
+    );
+
+    const codeReviewTab = screen.getByRole("tab", { name: "코드 리뷰" });
+    expect(codeReviewTab).toBeDisabled();
+
+    fireEvent.click(codeReviewTab);
+
+    expect(codeReviewTab).toHaveAttribute("aria-selected", "false");
+    expect(screen.getByRole("tab", { name: "기본" })).toHaveAttribute(
+      "aria-selected",
+      "true"
+    );
+    expect(
+      screen.getByRole("button", { name: "랜덤 질문으로 시작하기" })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "코드 리뷰 면접 시작하기" })
+    ).not.toBeInTheDocument();
   });
 });
