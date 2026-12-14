@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/typedef */
 /* eslint-disable @typescript-eslint/explicit-function-return-type */
 import "@testing-library/jest-dom";
-import { fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import axios from "axios";
 import { renderWithProviders } from "@/utils/test-utils";
 import { server } from "@/mocks";
@@ -12,6 +12,7 @@ import {
 import { CODE_REVIEW_PROBLEM } from "@/mocks/fixtures/codeReview";
 import { startCodeReviewInterview } from "@/domains/codeReview/api";
 import { CodeReviewReportView } from "@/domains/codeReview/components/codeReviewReport";
+import { codeReviewKeys } from "@/utils/querykeys";
 import type { CodeReviewReport, ReviewCommentInput } from "@kokomen/types";
 import { http, HttpResponse } from "msw";
 
@@ -308,6 +309,74 @@ describe("코드 리뷰 리포트", () => {
     renderReport(interviewId);
 
     expect(await screen.findByText("랭킹 점수 -20점")).toBeInTheDocument();
+  });
+
+  it("리포트를 그린 뒤 다시 조회가 실패해도 리포트를 그대로 보여 준다", async () => {
+    const interviewId = await finishInterview();
+    const { queryClient } = renderReport(interviewId);
+    await screen.findByText(
+      "핵심 포인트 3개 중 1개 발견, 추가로 유효한 지적 2개"
+    );
+
+    // 4xx 는 재시도하지 않아서 실패가 바로 확정된다
+    server.use(
+      http.get(`${BASE_URL}/:interviewId/report`, () =>
+        HttpResponse.json(
+          { message: "면접을 찾을 수 없어요." },
+          { status: 404 }
+        )
+      )
+    );
+    await act(async () => {
+      await queryClient.refetchQueries({
+        queryKey: codeReviewKeys.reportByInterviewId(interviewId)
+      });
+      // 조회 상태 변화는 다음 매크로태스크에 화면에 반영된다
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(
+      queryClient.getQueryState(codeReviewKeys.reportByInterviewId(interviewId))
+        ?.status
+    ).toBe("error");
+
+    expect(
+      screen.getByText("핵심 포인트 3개 중 1개 발견, 추가로 유효한 지적 2개")
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("리포트를 불러오지 못했어요.")
+    ).not.toBeInTheDocument();
+  });
+
+  it("리포트를 한 번 받은 뒤 화면을 다시 열어도 다시 조회하지 않는다", async () => {
+    const interviewId = await finishInterview();
+    const { data } = await client.get<CodeReviewReport>(
+      `/${interviewId}/report`
+    );
+    const reportRequests = jest.fn();
+    server.use(
+      http.get(`${BASE_URL}/:interviewId/report`, () => {
+        reportRequests();
+        return HttpResponse.json(data);
+      })
+    );
+    const first = renderReport(interviewId);
+    await screen.findByText(
+      "핵심 포인트 3개 중 1개 발견, 추가로 유효한 지적 2개"
+    );
+    first.unmount();
+
+    renderWithProviders(<CodeReviewReportView interviewId={interviewId} />, {
+      queryClient: first.queryClient
+    });
+    // 다시 조회를 한다면 시작할 시간을 준다
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+
+    expect(
+      screen.getByText("핵심 포인트 3개 중 1개 발견, 추가로 유효한 지적 2개")
+    ).toBeInTheDocument();
+    expect(reportRequests).toHaveBeenCalledTimes(1);
   });
 
   it("면접이 끝나지 않았으면(409) 면접실로 돌아가는 안내를 보여 준다", async () => {

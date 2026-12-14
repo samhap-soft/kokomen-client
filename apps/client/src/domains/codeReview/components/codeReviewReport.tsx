@@ -58,12 +58,16 @@ export function CodeReviewReportView({
 }: {
   interviewId: number;
 }): JSX.Element {
-  const { data, error, isPending, isError } = useQuery({
+  const { data, error, isPending } = useQuery({
     queryKey: codeReviewKeys.reportByInterviewId(interviewId),
     queryFn: () => getCodeReviewReport(interviewId),
-    retry: shouldRetry
+    retry: shouldRetry,
+    // 끝난 면접의 리포트는 바뀌지 않으므로 한 번 받으면 다시 조회하지 않는다
+    staleTime: Infinity
   });
 
+  // 이미 받은 리포트가 있으면 다시 조회가 실패해도 리포트를 그대로 보여 준다
+  if (data) return <ReportContent report={data} />;
   if (isPending) {
     return (
       <div className="flex flex-col gap-4">
@@ -91,22 +95,19 @@ export function CodeReviewReportView({
       </div>
     );
   }
-  if (isError) {
-    return (
-      <div className="flex flex-col items-center gap-4 rounded-[20px] border border-border p-10 text-center">
-        <p className="text-lg font-semibold text-text-primary">
-          리포트를 불러오지 못했어요.
-        </p>
-        <p className="text-text-secondary">
-          면접이 아직 끝나지 않았거나, 없는 면접일 수 있어요.
-        </p>
-        <Link href="/interviews" className="text-primary-text underline">
-          면접 메인으로
-        </Link>
-      </div>
-    );
-  }
-  return <ReportContent report={data} />;
+  return (
+    <div className="flex flex-col items-center gap-4 rounded-[20px] border border-border p-10 text-center">
+      <p className="text-lg font-semibold text-text-primary">
+        리포트를 불러오지 못했어요.
+      </p>
+      <p className="text-text-secondary">
+        면접이 아직 끝나지 않았거나, 없는 면접일 수 있어요.
+      </p>
+      <Link href="/interviews" className="text-primary-text underline">
+        면접 메인으로
+      </Link>
+    </div>
+  );
 }
 
 function ReportContent({ report }: { report: CodeReviewReport }): JSX.Element {
