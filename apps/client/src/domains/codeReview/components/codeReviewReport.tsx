@@ -29,6 +29,12 @@ const KIND_LABELS: Record<CorePoint["kind"], string> = {
   IMPROVEMENT: "개선"
 };
 
+/** 서버가 표에 없는 종류를 보내도 화면이 깨지지 않도록 원래 값을 그대로 보여 준다 */
+const getKindLabel = (kind: string): string =>
+  Object.hasOwn(KIND_LABELS, kind)
+    ? KIND_LABELS[kind as CorePoint["kind"]]
+    : kind;
+
 const cardClassName: string =
   "flex flex-col gap-4 rounded-[20px] border border-border bg-bg-elevated p-5 md:p-6";
 
@@ -283,7 +289,7 @@ function CorePointItem({
           {point.is_found ? "발견" : "놓침"}
         </Badge>
         <Badge appearance="weak" type="neutral">
-          {KIND_LABELS[point.kind]}
+          {getKindLabel(point.kind)}
         </Badge>
         {point.line_range && (
           <span className="font-mono text-sm text-text-secondary">

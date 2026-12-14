@@ -206,6 +206,51 @@ describe("코드 리뷰 리포트", () => {
     expect(badgeOf("L37").getByText("근거 없는 지적")).toBeInTheDocument();
   });
 
+  it("서버가 새로 추가한 판정과 종류 값은 원래 값을 중립 배지로 보여 주고 화면이 깨지지 않는다", async () => {
+    const interviewId = await finishInterview();
+    const { data } = await client.get<CodeReviewReport>(
+      `/${interviewId}/report`
+    );
+    server.use(
+      http.get(`${BASE_URL}/:interviewId/report`, () =>
+        HttpResponse.json({
+          ...data,
+          comment_evaluations: data.comment_evaluations.map((evaluation) =>
+            evaluation.comment_id === data.review.comments[0].comment_id
+              ? { ...evaluation, verdict: "SECURITY_RISK" }
+              : evaluation
+          ),
+          core_points: data.core_points.map((point) =>
+            point.id === 2 ? { ...point, kind: "PERFORMANCE" } : point
+          )
+        })
+      )
+    );
+    renderReport(interviewId);
+    await screen.findByRole("table");
+
+    const comment = within(screen.getByRole("article", { name: "L23 코멘트" }));
+    expect(comment.getByText("SECURITY_RISK")).toBeInTheDocument();
+    // 아는 판정은 그대로 문구로 보인다
+    expect(
+      within(screen.getByRole("article", { name: "L28 코멘트" })).getByText(
+        "유효한 추가 지적"
+      )
+    ).toBeInTheDocument();
+    const second = within(
+      screen.getByRole("region", { name: "핵심 포인트" })
+    ).getAllByRole("listitem")[1];
+    expect(within(second).getByText("PERFORMANCE")).toBeInTheDocument();
+    // 아는 종류는 그대로 문구로 보인다
+    expect(
+      within(
+        within(
+          screen.getByRole("region", { name: "핵심 포인트" })
+        ).getAllByRole("listitem")[0]
+      ).getByText("버그")
+    ).toBeInTheDocument();
+  });
+
   it("찾은 핵심 포인트의 코멘트 이동 버튼을 누르면 그 코멘트로 스크롤한다", async () => {
     const scrollIntoView = jest.fn();
     Element.prototype.scrollIntoView = scrollIntoView;
