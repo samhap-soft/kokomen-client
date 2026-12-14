@@ -2,6 +2,7 @@ import type { LineRange } from "@kokomen/types";
 import {
   Fragment,
   JSX,
+  KeyboardEvent,
   MouseEvent,
   useEffect,
   useMemo,
@@ -82,16 +83,13 @@ export function CodeReviewViewer({
   const range = getSelectedRange(selection);
   const commentsByEndLine = useMemo(() => groupByEndLine(comments), [comments]);
   const isDragging = selection.status === "dragging";
-  const isOpen = selection.status !== "idle";
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === "Escape") dispatch({ type: "cancel" });
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen]);
+  // 뷰어 안(입력창 포함)에서 누른 Esc 만 입력창을 닫는다. 제출 확인 모달처럼 다른 곳의 Esc 가 쓰던 본문을 지우면 안 된다
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+    if (event.key === "Escape" && !event.defaultPrevented) {
+      dispatch({ type: "cancel" });
+    }
+  };
 
   useEffect(() => {
     if (!isDragging) return;
@@ -179,7 +177,10 @@ export function CodeReviewViewer({
   };
 
   return (
-    <div className="overflow-hidden rounded-xl border border-border bg-bg-base">
+    <div
+      onKeyDown={handleKeyDown}
+      className="overflow-hidden rounded-xl border border-border bg-bg-base"
+    >
       <div className="border-b border-border bg-bg-layout px-4 py-2 font-mono text-sm text-text-primary">
         {fileName}
       </div>

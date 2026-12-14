@@ -250,12 +250,52 @@ describe("코드 리뷰 면접실", () => {
     expect(
       screen.getByRole("textbox", { name: "L10 코멘트" })
     ).toBeInTheDocument();
-    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "L10 코멘트" }), {
+      key: "Escape"
+    });
 
     expect(
       screen.queryByRole("textbox", { name: "L10 코멘트" })
     ).not.toBeInTheDocument();
     expect(screen.getByText("코멘트 0 / 30")).toBeInTheDocument();
+  });
+
+  it("제출 확인 모달에서 Esc 를 눌러 닫아도 입력창에 쓰던 본문은 남는다", async () => {
+    await startRoom();
+    fireEvent.change(screen.getByRole("textbox", { name: "전체 총평" }), {
+      target: { value: "총평입니다." }
+    });
+    pressLine(23);
+    typeComment("L23", "쓰던 코멘트");
+
+    // 브라우저에서는 버튼을 누르면 초점이 버튼으로 옮겨 간다
+    const submitButton = screen.getByRole("button", { name: "리뷰 제출" });
+    submitButton.focus();
+    fireEvent.click(submitButton);
+    expect(
+      await screen.findByText("작성 중인 코멘트가 있어요")
+    ).toBeInTheDocument();
+
+    fireEvent.keyDown(submitButton, { key: "Escape" });
+    await waitFor(() =>
+      expect(
+        screen.queryByText("작성 중인 코멘트가 있어요")
+      ).not.toBeInTheDocument()
+    );
+    expect(screen.getByRole("textbox", { name: "L23 코멘트" })).toHaveValue(
+      "쓰던 코멘트"
+    );
+  });
+
+  it("다른 핸들러가 이미 처리한 Esc 는 입력창을 닫지 않는다", async () => {
+    await startRoom();
+
+    pressLine(10);
+    const textbox = screen.getByRole("textbox", { name: "L10 코멘트" });
+    textbox.addEventListener("keydown", (event) => event.preventDefault());
+    fireEvent.keyDown(textbox, { key: "Escape" });
+
+    expect(textbox).toBeInTheDocument();
   });
 
   it("코멘트를 수정하고 삭제할 수 있다", async () => {
