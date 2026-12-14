@@ -86,7 +86,7 @@ const newDomainKeys: QueryKeyFactory<NewDomainMethods> = {
 - 운영 빌드에는 목 코드가 들어가지 않는다. `next.config.ts` 의 `env.NEXT_PUBLIC_API_MOCKING` 을 빈 문자열로라도 정의해야 webpack 이 `import()` 를 빼낸다.
 - 같은 핸들러를 jest 에서 `server.use(...handlers)` 로 다시 쓴다.
 - dev 배포(`deploy-dev.yml`)는 목을 켜지 않고 실제 dev API 를 쓴다. 시스템 설계 면접은 `NEXT_PUBLIC_SYSTEM_DESIGN_ENABLED=true` 로만 연다. 운영 배포(`deploy.yml`)에는 넣지 않으므로 운영에서는 시스템 설계 탭이 "준비 중"으로 막힌다(`IS_SYSTEM_DESIGN_AVAILABLE`).
-- 코드 리뷰 면접(`/interviews/code-review`)도 백엔드가 없어서 목만 응답한다. `IS_CODE_REVIEW_AVAILABLE` 이 목을 켠 개발 서버에서만 true 이므로 배포 환경에서는 열리지 않는다.
+- 코드 리뷰 면접(`/interviews/code-review`)도 백엔드가 없어서 목만 응답한다. `IS_CODE_REVIEW_AVAILABLE` 이 목을 켠 개발 서버에서만 true 이므로, 면접 메인의 "코드 리뷰" 탭은 목 모드에서만 열리고 배포 환경에서는 "준비 중"으로 막힌다.
 
 ## 빌드 & 배포
 

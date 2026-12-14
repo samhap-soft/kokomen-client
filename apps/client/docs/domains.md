@@ -112,6 +112,7 @@ PR 을 리뷰하듯 코드의 줄마다 코멘트를 달고(리뷰 1개), 면접
 | `hooks/useReviewDraft.ts` | 제출 전 코멘트 · 총평 상태와 초안 저장(아래 참고) |
 | `hooks/useFollowUpDraft.ts` | 꼬리질문 답변 입력과 초안 저장(진행 키가 질문 ID, 아래 참고) |
 
+- 진입점: 면접 메인(`interview/components/createInterviewForm.tsx`)의 "코드 리뷰" 탭이다. `IS_CODE_REVIEW_AVAILABLE` 이 false 이면 "준비 중" 툴팁으로 막히고, true 이면 `CodeReviewIntro` 와 시작 모달(토큰 최대 4개)을 거쳐 `createCodeReviewInterviewMutation`(`interview/hooks/useInterviewCreateMutation.ts`)이 면접을 만든 뒤 `getCodeReviewRoomPath` 주소로 이동한다. 시스템 설계와 같은 `FIXED_KIND_PROFILES` 표로 문구를 정한다.
 - 면접 조회(`CodeReviewInterview`)는 단계별 유니온이다. 리뷰 작성 중(또는 평가 중, `stage=REVIEW`), 꼬리질문 중, 끝남 세 가지이고, 꼬리질문 중에는 `review` 와 `cur_question` 이 항상 있다.
 - 평가 중에 새로고침하면 면접 조회의 `cur_answer_proceed_state`(`NONE | LLM_PENDING | LLM_FAILED`, 시스템 설계와 같은 값)가 `LLM_PENDING` 이다. 리뷰 평가 중(`stage=REVIEW`, `review` 는 제출본)이면 `pollCodeReviewResult` 로, 꼬리질문 중이면 같은 `cur_question_id` 로 `pollCodeReviewAnswer` 를 다시 시작한다. 끝난 면접에는 이 키가 없다.
 - 평가에 실패하면(`LLM_FAILED`) 같은 리뷰(또는 같은 질문의 답변)를 다시 제출할 수 있다. 다시 낸 내용이 이전 제출을 대신해서 `cur_question_count` 는 늘지 않고, 실패한 제출이 `prev_questions_and_answers` 에 남지 않는다. `CodeReviewEvaluationError.target`(`REVIEW | ANSWER`)이 어느 쪽이 실패했는지 알려 준다.
