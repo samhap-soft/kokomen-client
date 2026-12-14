@@ -104,34 +104,7 @@ export function FollowUpPanel({
 
       {!isFinished && (
         <div className="flex flex-col gap-3 rounded-xl bg-bg-base p-4">
-          <div className="flex items-center justify-between gap-2">
-            <label
-              htmlFor="follow-up-answer"
-              className="text-base font-semibold text-text-primary"
-            >
-              나의 답변
-            </label>
-            {draftStatus && (
-              <span aria-live="polite" className="text-xs text-text-secondary">
-                {draftStatus}
-              </span>
-            )}
-          </div>
-          <Textarea
-            id="follow-up-answer"
-            name="follow-up-answer"
-            value={answer}
-            maxLength={maxAnswerLength}
-            disabled={isAnswerLocked}
-            onChange={(event) => onAnswerChange(event.target.value)}
-            size="sm"
-            placeholder="코드의 어느 줄에서 어떤 문제가 생기는지, 왜 그렇게 생각하는지 적어 주세요."
-            className="min-h-40 w-full resize-y"
-          />
-          <span className="self-end text-xs text-text-tertiary tabular-nums">
-            {answer.length} / {maxAnswerLength}
-          </span>
-
+          {/* 평가 상태는 질문 바로 아래에 둬서 짧은 화면에서도 입력창 아래로 밀려나지 않게 한다 */}
           {status.kind === "ANSWERING" && status.error && (
             <p
               role="alert"
@@ -193,6 +166,33 @@ export function FollowUpPanel({
               </Button>
             </div>
           )}
+          <div className="flex items-center justify-between gap-2">
+            <label
+              htmlFor="follow-up-answer"
+              className="text-base font-semibold text-text-primary"
+            >
+              나의 답변
+            </label>
+            {draftStatus && (
+              <span aria-live="polite" className="text-xs text-text-secondary">
+                {draftStatus}
+              </span>
+            )}
+          </div>
+          <Textarea
+            id="follow-up-answer"
+            name="follow-up-answer"
+            value={answer}
+            maxLength={maxAnswerLength}
+            disabled={isAnswerLocked}
+            onChange={(event) => onAnswerChange(event.target.value)}
+            size="sm"
+            placeholder="코드의 어느 줄에서 어떤 문제가 생기는지, 왜 그렇게 생각하는지 적어 주세요."
+            className="min-h-40 w-full resize-y"
+          />
+          <span className="self-end text-xs text-text-tertiary tabular-nums">
+            {answer.length} / {maxAnswerLength}
+          </span>
         </div>
       )}
 
