@@ -1,3 +1,14 @@
+/**
+ * 코드 리뷰 탭은 목 모드에서만 열리고, 노출 여부는 모듈을 읽을 때 정해진다.
+ * 실행 환경 변수와 상관없이 닫힌 상태를 확인하도록 고정한다.
+ * 열린 상태는 interviewKindSelection.test.tsx 에서 확인한다.
+ * jest.mock 은 "@/" 별칭을 풀지 못해서 상대 경로로 적는다.
+ */
+jest.mock("../src/domains/codeReview/constants", () => ({
+  ...jest.requireActual("../src/domains/codeReview/constants"),
+  IS_CODE_REVIEW_AVAILABLE: false
+}));
+
 import "@testing-library/jest-dom";
 import InterviewMainPage from "@/pages/interviews";
 import { renderWithProviders } from "@/utils/test-utils";
