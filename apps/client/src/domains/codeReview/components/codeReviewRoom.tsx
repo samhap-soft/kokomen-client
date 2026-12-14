@@ -1,9 +1,13 @@
-import { CODE_REVIEW_LIMITS } from "@/domains/codeReview/constants";
+import {
+  CODE_REVIEW_LIMITS,
+  getCodeReviewReportPath
+} from "@/domains/codeReview/constants";
 import { ReviewSubmitModal } from "@/domains/codeReview/components/reviewSubmitModal";
 import {
   getReviewPhase,
   useCodeReviewInterview
 } from "@/domains/codeReview/hooks/useCodeReviewInterview";
+import { useFollowUpDraft } from "@/domains/codeReview/hooks/useFollowUpDraft";
 import {
   clearReviewDraft,
   useReviewDraft
@@ -17,6 +21,7 @@ import {
   SelfCameraTile
 } from "@/domains/interview/components/room/roomTiles";
 import { useRoomMedia } from "@/domains/interview/components/room/useRoomMedia";
+import { clearAnswerDraft } from "@/domains/interview/hooks/useAnswerDraft";
 import { useInterviewDraftGuard } from "@/domains/interview/hooks/useInterviewDraftGuard";
 import { useInterviewerReaction } from "@/domains/interview/hooks/useInterviewerReaction";
 import { useSelectedInterviewer } from "@/domains/interview/hooks/useSelectedInterviewer";
@@ -24,7 +29,6 @@ import { RankLabel } from "@/domains/interviewReport/components/rankLabel";
 import type { CodeReviewInterview } from "@kokomen/types";
 import { Button, LoadingFullScreen } from "@kokomen/ui";
 import {
-  CurrentQuestion,
   InterviewControlBar,
   InterviewRoomHeader,
   InterviewRoomLayout
@@ -32,13 +36,16 @@ import {
 import {
   CodeReviewViewer,
   CodeReviewWorkspace,
+  FollowUpPanel,
+  type FollowUpPanelStatus,
   PullRequestHeader,
-  ReviewPanelStatus,
+  type ReviewPanelStatus,
   ReviewSidePanel,
   ViewerComment
 } from "@kokomen/ui/codeReview";
 import { getEmotion, useModal } from "@kokomen/utils";
-import { JSX, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/router";
+import { JSX, ReactNode, useEffect, useMemo, useState } from "react";
 
 export function CodeReviewInterviewRoom({
   interviewId
@@ -76,7 +83,14 @@ function CodeReviewRoomContent({
   isJoined: boolean;
   onJoin: () => void;
 }): JSX.Element {
-  const { evaluateMutation, resumeEvaluation } = controller;
+  const {
+    evaluateMutation,
+    answerMutation,
+    lastResult,
+    resumeEvaluation,
+    resumeAnswer
+  } = controller;
+  const router = useRouter();
   const {
     emotion: interviewerEmotion,
     reactionKey,
@@ -87,14 +101,30 @@ function CodeReviewRoomContent({
   const exitModal = useModal();
   const submitModal = useModal();
 
-  const phase = getReviewPhase(data, evaluateMutation);
+  const phase = getReviewPhase(data, {
+    review: evaluateMutation,
+    answer: answerMutation
+  });
   const isWriting = phase.name === "WRITING";
   const isEvaluating = phase.name === "EVALUATING";
+  const isFinished = phase.name === "FINISHED";
+  const followUpQuestion = "question" in phase ? phase.question : null;
+  // 답변을 쓰거나 고칠 수 있는 단계이다. 평가 중이거나 결과를 기다리지 못했을 때는 입력창을 잠근다
+  const isAnswerEditable =
+    phase.name === "ANSWERING" || phase.name === "ANSWER_FAILED";
+  const isAnswerEvaluating = phase.name === "ANSWER_EVALUATING";
   const draft = useReviewDraft({ interviewId, enabled: isJoined && isWriting });
+  const followUpDraft = useFollowUpDraft({
+    interviewId,
+    questionId: followUpQuestion?.id ?? null,
+    enabled: isJoined && followUpQuestion !== null
+  });
   // 열린 입력창에 쓴 본문은 추가하기 전까지 제출과 초안에 들어가지 않는다
   const [hasUnsavedComment, setHasUnsavedComment] = useState<boolean>(false);
   useInterviewDraftGuard(
-    isJoined && isWriting && (draft.canSubmit || hasUnsavedComment)
+    isJoined &&
+      ((isWriting && (draft.canSubmit || hasUnsavedComment)) ||
+        (isAnswerEditable && followUpDraft.canSubmit))
   );
   const { problem, review: submittedReview } = data;
   const lines = useMemo(() => splitCodeLines(problem.code), [problem.code]);
@@ -105,11 +135,15 @@ function CodeReviewRoomContent({
     if (hasSubmittedReview) clearReviewDraft(interviewId);
   }, [hasSubmittedReview, interviewId]);
 
-  // 이번 화면에서 평가를 기다렸을 때만 등급을 안다. 새로고침한 뒤에는 면접 조회에 등급이 없다
-  const reviewRank = evaluateMutation.data?.cur_answer_rank;
+  // 면접이 끝났다면 남은 답변 초안은 되살릴 일이 없다
   useEffect(() => {
-    if (reviewRank) setInterviewerEmotion(getEmotion(reviewRank));
-  }, [reviewRank, setInterviewerEmotion]);
+    if (isFinished) clearAnswerDraft(interviewId);
+  }, [isFinished, interviewId]);
+
+  // 등급을 받을 때마다 면접관이 반응한다. 같은 등급이 이어져도 lastResult 가 새로 만들어져서 다시 반응한다
+  useEffect(() => {
+    if (lastResult) setInterviewerEmotion(getEmotion(lastResult.rank));
+  }, [lastResult, setInterviewerEmotion]);
 
   if (!isJoined && data.interview_state !== "FINISHED") {
     return (
@@ -157,66 +191,155 @@ function CodeReviewRoomContent({
     });
   };
 
-  const getPanelStatus = (): ReviewPanelStatus => {
+  const submitAnswer = (): void => {
+    if (
+      (phase.name !== "ANSWERING" && phase.name !== "ANSWER_FAILED") ||
+      !followUpDraft.canSubmit
+    ) {
+      return;
+    }
+    answerMutation.mutate({
+      questionId: phase.question.id,
+      isLast: phase.question.isLast,
+      answer: followUpDraft.answer.trim()
+    });
+  };
+
+  // 새로고침한 뒤에는 직전 등급을 알 수 없어서 배지를 그리지 않는다
+  const lastRank: ReactNode = lastResult && (
+    <div className="flex items-center gap-2">
+      <span className="text-sm font-semibold text-text-secondary">
+        {lastResult.target === "REVIEW" ? "리뷰 등급" : "직전 답변 등급"}
+      </span>
+      <RankLabel rank={lastResult.rank} />
+    </div>
+  );
+
+  const reviewPanel = (status: ReviewPanelStatus): JSX.Element => (
+    <ReviewSidePanel
+      commentCount={comments.length}
+      maxCommentCount={CODE_REVIEW_LIMITS.maxCommentCount}
+      summary={summary}
+      maxSummaryLength={CODE_REVIEW_LIMITS.maxSummaryLength}
+      onSummaryChange={draft.setSummary}
+      draftStatus={draft.isSaved ? "초안 자동 저장됨" : undefined}
+      status={status}
+    />
+  );
+
+  const followUpPanel = (status: FollowUpPanelStatus): JSX.Element => (
+    <FollowUpPanel
+      question={
+        followUpQuestion
+          ? { number: followUpQuestion.number, text: followUpQuestion.text }
+          : undefined
+      }
+      rank={lastRank}
+      answer={followUpDraft.answer}
+      maxAnswerLength={CODE_REVIEW_LIMITS.maxAnswerLength}
+      onAnswerChange={followUpDraft.setAnswer}
+      draftStatus={followUpDraft.isSaved ? "초안 자동 저장됨" : undefined}
+      review={{ commentCount: comments.length, summary }}
+      // 리뷰가 1번이라 첫 꼬리질문은 2번이다
+      history={data.prev_questions_and_answers.map((item, index) => ({
+        id: item.question_id,
+        number: index + 2,
+        question: item.question,
+        answer: item.answer
+      }))}
+      status={status}
+    />
+  );
+
+  const getSidePanel = (): JSX.Element => {
     switch (phase.name) {
       case "WRITING":
-        return { kind: "WRITING", error: phase.error };
+        return reviewPanel({ kind: "WRITING", error: phase.error });
       case "EVALUATING":
-        return { kind: "EVALUATING" };
+        return reviewPanel({ kind: "EVALUATING" });
       case "STALLED":
-        return {
+        return reviewPanel({
           kind: "FAILED",
           message: phase.message,
           actionLabel: "결과 다시 확인하기",
           onAction: resumeEvaluation
-        };
+        });
       case "FAILED":
-        return {
+        return reviewPanel({
           kind: "FAILED",
           message: phase.message,
           actionLabel: "다시 제출하기",
           onAction: resubmitReview
-        };
-      case "FOLLOW_UP":
-        return {
-          kind: "RESULT",
-          rank: reviewRank && (
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-semibold text-text-secondary">
-                리뷰 등급
-              </span>
-              <RankLabel rank={reviewRank} />
-            </div>
-          ),
-          followUp: (
-            <>
-              <CurrentQuestion number={phase.questionNumber}>
-                <span className="text-base md:text-lg">{phase.question}</span>
-              </CurrentQuestion>
-              <p className="text-sm text-text-secondary">
-                꼬리질문에 답하는 화면은 준비 중이에요.
-              </p>
-            </>
-          )
-        };
+        });
+      case "ANSWERING":
+        return followUpPanel({ kind: "ANSWERING", error: phase.error });
+      case "ANSWER_EVALUATING":
+        return followUpPanel({ kind: "EVALUATING" });
+      case "ANSWER_STALLED":
+        return followUpPanel({
+          kind: "STALLED",
+          message: phase.message,
+          onRecheck: resumeAnswer
+        });
+      case "ANSWER_FAILED":
+        return followUpPanel({
+          kind: "FAILED",
+          message: phase.message,
+          canResubmit: followUpDraft.canSubmit,
+          onResubmit: submitAnswer
+        });
       case "FINISHED":
-        return {
-          kind: "RESULT",
-          followUp: (
-            <p className="text-base font-semibold text-text-primary">
-              면접이 종료되었습니다. 고생하셨습니다.
-            </p>
-          )
-        };
+        return followUpPanel({
+          kind: "FINISHED",
+          questionCount: data.cur_question_count,
+          // 시스템 설계처럼 replace 로 보내서, 뒤로 가기로 끝난 면접실에 돌아오지 않게 한다
+          onViewReport: () =>
+            router.replace(getCodeReviewReportPath(interviewId))
+        });
     }
   };
 
-  const currentNumber =
-    phase.name === "FOLLOW_UP"
-      ? phase.questionNumber
-      : phase.name === "FINISHED"
-        ? data.cur_question_count
-        : 1;
+  const getPrimaryAction = (): ReactNode => {
+    if (isWriting || isEvaluating) {
+      return (
+        <Button
+          type="button"
+          variant="primary"
+          size="large"
+          onClick={submitModal.openModal}
+          disabled={!draft.canSubmit || isEvaluating}
+          pendingSpinner={isEvaluating}
+          pendingText="평가 중.."
+          className="min-w-32 md:min-w-48"
+        >
+          리뷰 제출
+        </Button>
+      );
+    }
+    if (phase.name === "ANSWERING" || isAnswerEvaluating) {
+      return (
+        <Button
+          type="button"
+          variant="primary"
+          size="large"
+          onClick={submitAnswer}
+          disabled={!followUpDraft.canSubmit || isAnswerEvaluating}
+          pendingSpinner={isAnswerEvaluating}
+          pendingText="평가 중.."
+          className="min-w-32 md:min-w-48"
+        >
+          답변 제출
+        </Button>
+      );
+    }
+    return undefined;
+  };
+
+  const currentNumber = followUpQuestion
+    ? followUpQuestion.number
+    : isFinished
+      ? data.cur_question_count
+      : 1;
   const actions = media.buildActions({ onExit: exitModal.openModal });
 
   return (
@@ -264,38 +387,13 @@ function CodeReviewRoomContent({
                 onUnsavedCommentChange={setHasUnsavedComment}
               />
             }
-            sidePanel={
-              <ReviewSidePanel
-                commentCount={comments.length}
-                maxCommentCount={CODE_REVIEW_LIMITS.maxCommentCount}
-                summary={summary}
-                maxSummaryLength={CODE_REVIEW_LIMITS.maxSummaryLength}
-                onSummaryChange={draft.setSummary}
-                draftStatus={draft.isSaved ? "초안 자동 저장됨" : undefined}
-                status={getPanelStatus()}
-              />
-            }
+            sidePanel={getSidePanel()}
           />
         }
         controls={
           <InterviewControlBar
             actions={actions}
-            primaryAction={
-              isWriting || isEvaluating ? (
-                <Button
-                  type="button"
-                  variant="primary"
-                  size="large"
-                  onClick={submitModal.openModal}
-                  disabled={!draft.canSubmit || isEvaluating}
-                  pendingSpinner={isEvaluating}
-                  pendingText="평가 중.."
-                  className="min-w-32 md:min-w-48"
-                >
-                  리뷰 제출
-                </Button>
-              ) : undefined
-            }
+            primaryAction={getPrimaryAction()}
           />
         }
       />

@@ -547,7 +547,12 @@ describe("코드 리뷰 면접실", () => {
     expect(
       screen.queryByRole("button", { name: "23번 줄에 코멘트 달기" })
     ).not.toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "전체 총평" })).toBeDisabled();
+    expect(
+      screen.queryByRole("textbox", { name: "전체 총평" })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText("전반적으로 예외 처리가 약합니다.")
+    ).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "리뷰 제출" })
     ).not.toBeInTheDocument();
@@ -600,9 +605,8 @@ describe("코드 리뷰 면접실", () => {
     await joinRoom();
 
     expect(await screen.findByText(FIRST_FOLLOW_UP)).toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "전체 총평" })).toHaveValue(
-      "총평만 적었어요."
-    );
+    // 제출한 총평은 꼬리질문 패널에 접어 둔 리뷰 요약에 있다
+    expect(screen.getByText("총평만 적었어요.")).toBeInTheDocument();
   });
 
   it("제출이 거절되면 서버가 준 message 를 보여 주고 다시 제출할 수 있다", async () => {

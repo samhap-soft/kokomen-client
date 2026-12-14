@@ -1,4 +1,4 @@
-import { JSX, ReactNode } from "react";
+import { JSX } from "react";
 import { Button } from "../../button";
 import { RoundSpinner } from "../../spinner";
 import { Textarea } from "../../textarea";
@@ -8,7 +8,8 @@ import { Textarea } from "../../textarea";
  * - WRITING: 작성 중이다. 총평을 입력할 수 있다. 마지막 제출이 실패했다면 error 에 안내 문구를 둔다.
  * - EVALUATING: 제출한 리뷰를 평가하는 중이다.
  * - FAILED: 평가를 끝내지 못했다. 안내와 다음 동작(다시 제출하기 · 다시 확인하기)을 보여 준다.
- * - RESULT: 평가가 끝났다. 등급과 꼬리질문(또는 종료 안내)을 보여 준다.
+ *
+ * 평가가 끝난 뒤에는 이 패널 대신 FollowUpPanel 을 놓는다.
  */
 export type ReviewPanelStatus =
   | { kind: "WRITING"; error?: string }
@@ -18,8 +19,7 @@ export type ReviewPanelStatus =
       message: string;
       actionLabel: string;
       onAction: () => void;
-    }
-  | { kind: "RESULT"; rank?: ReactNode; followUp: ReactNode };
+    };
 
 export interface ReviewSidePanelProps {
   commentCount: number;
@@ -33,7 +33,7 @@ export interface ReviewSidePanelProps {
   status: ReviewPanelStatus;
 }
 
-/** 리뷰의 총평 입력과 평가 상태, 첫 꼬리질문을 한 패널에 모은다 */
+/** 리뷰의 총평 입력과 평가 상태를 한 패널에 모은다 */
 export function ReviewSidePanel({
   commentCount,
   maxCommentCount,
@@ -139,12 +139,6 @@ export function ReviewSidePanel({
           >
             {status.actionLabel}
           </Button>
-        </div>
-      )}
-      {status.kind === "RESULT" && (
-        <div className="flex flex-col gap-3">
-          {status.rank}
-          {status.followUp}
         </div>
       )}
     </section>

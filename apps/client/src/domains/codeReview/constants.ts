@@ -15,6 +15,10 @@ export const CODE_REVIEW_LIMITS: {
   maxAnswerLength: 3000
 };
 
+/** 리포트 페이지는 다음 PR 에서 만든다. 면접이 끝나면 이 주소로 보낸다 */
+export const getCodeReviewReportPath = (interviewId: number): string =>
+  `/interviews/${interviewId}/code-review-report`;
+
 /**
  * 코드 리뷰 면접을 고를 수 있는지 나타낸다.
  *
