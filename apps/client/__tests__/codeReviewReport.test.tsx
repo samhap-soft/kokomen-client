@@ -507,13 +507,13 @@ describe("코드 리뷰 리포트", () => {
     expect(reportRequests).toHaveBeenCalledTimes(1);
   });
 
-  it("면접이 끝나지 않았으면(409) 면접실로 돌아가는 안내를 보여 준다", async () => {
+  it("면접이 끝나지 않았으면(409) 서버가 준 message 와 면접실로 돌아가는 링크를 보여 준다", async () => {
     const { interview_id } = await startCodeReviewInterview();
     await submitReview(interview_id, EXAMPLE_COMMENTS, EXAMPLE_SUMMARY);
     renderReport(interview_id);
 
     expect(
-      await screen.findByText("면접이 아직 끝나지 않았어요.")
+      await screen.findByText("면접이 끝나야 리포트를 볼 수 있어요.")
     ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "면접실로 돌아가기" })
@@ -524,6 +524,25 @@ describe("코드 리뷰 리포트", () => {
     expect(
       screen.queryByText("리포트를 불러오지 못했어요.")
     ).not.toBeInTheDocument();
+  });
+
+  it("409 에 message 가 없으면 리포트를 만드는 중일 수 있다는 기본 문구를 보여 준다", async () => {
+    const { interview_id } = await startCodeReviewInterview();
+    server.use(
+      http.get(`${BASE_URL}/:interviewId/report`, () =>
+        HttpResponse.json(null, { status: 409 })
+      )
+    );
+    renderReport(interview_id);
+
+    expect(
+      await screen.findByText(
+        "아직 리포트를 만드는 중이거나 면접이 끝나지 않았어요."
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "면접실로 돌아가기" })
+    ).toBeInTheDocument();
   });
 
   it("없는 면접처럼 그 밖의 오류는 시스템 설계 리포트와 같은 안내와 면접 메인 링크를 보여 준다", async () => {

@@ -46,6 +46,16 @@ const MAX_RETRY_COUNT: number = 2;
 const isConflictError = (error: unknown): boolean =>
   isAxiosError(error) && error.response?.status === 409;
 
+/** 서버가 평가 중이거나 면접이 끝나지 않은 경우를 모두 409 로 답하므로, 문구를 모를 때도 둘을 모두 담는다 */
+const DEFAULT_CONFLICT_MESSAGE: string =
+  "아직 리포트를 만드는 중이거나 면접이 끝나지 않았어요.";
+
+/** 서버 오류 문구({ message })가 있으면 그대로 보여 준다 */
+const getConflictMessage = (error: unknown): string =>
+  (isAxiosError<{ message?: string }>(error)
+    ? error.response?.data?.message
+    : undefined) || DEFAULT_CONFLICT_MESSAGE;
+
 /** 4xx 는 다시 요청해도 같은 응답이라 재시도하지 않는다 */
 const shouldRetry = (failureCount: number, error: unknown): boolean =>
   !(
@@ -87,10 +97,10 @@ export function CodeReviewReportView({
     return (
       <div className="flex flex-col items-center gap-4 rounded-[20px] border border-border p-10 text-center">
         <p className="text-lg font-semibold text-text-primary">
-          면접이 아직 끝나지 않았어요.
+          {getConflictMessage(error)}
         </p>
         <p className="text-text-secondary">
-          꼬리질문까지 모두 답하면 리포트를 볼 수 있어요.
+          면접실에서 진행 상황을 확인해 주세요.
         </p>
         <Link
           href={getCodeReviewRoomPath(interviewId)}
