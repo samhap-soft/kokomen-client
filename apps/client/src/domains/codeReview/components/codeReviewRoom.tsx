@@ -43,7 +43,8 @@ export function CodeReviewInterviewRoom({
 }: {
   interviewId: number;
 }): JSX.Element {
-  const controller = useCodeReviewInterview(interviewId);
+  const [isJoined, setIsJoined] = useState<boolean>(false);
+  const controller = useCodeReviewInterview(interviewId, isJoined);
   const { data, isPending } = controller.query;
 
   if (isPending) return <LoadingFullScreen className="h-screen w-screen" />;
@@ -54,6 +55,8 @@ export function CodeReviewInterviewRoom({
       interviewId={interviewId}
       data={data}
       controller={controller}
+      isJoined={isJoined}
+      onJoin={() => setIsJoined(true)}
     />
   );
 }
@@ -61,14 +64,17 @@ export function CodeReviewInterviewRoom({
 function CodeReviewRoomContent({
   interviewId,
   data,
-  controller
+  controller,
+  isJoined,
+  onJoin
 }: {
   interviewId: number;
   data: CodeReviewInterview;
   controller: ReturnType<typeof useCodeReviewInterview>;
+  isJoined: boolean;
+  onJoin: () => void;
 }): JSX.Element {
   const { evaluateMutation, resumeEvaluation } = controller;
-  const [isJoined, setIsJoined] = useState<boolean>(false);
   const {
     emotion: interviewerEmotion,
     reactionKey,
@@ -115,7 +121,7 @@ function CodeReviewRoomContent({
         media={media}
         interviewerId={interviewerId}
         onSelectInterviewer={selectInterviewer}
-        onJoin={() => setIsJoined(true)}
+        onJoin={onJoin}
       />
     );
   }

@@ -838,4 +838,33 @@ describe("코드 리뷰 면접실", () => {
       screen.getByRole("button", { name: "다시 제출하기" })
     ).toBeInTheDocument();
   });
+
+  it("평가 중에 새로고침하면 입장하기 전에는 폴링하지 않고, 입장하면 이어서 기다린다", async () => {
+    let pollRequestCount = 0;
+    server.use(
+      http.get(`${BASE_URL}/:interviewId`, () =>
+        HttpResponse.json(reviewStageInterview(5, "LLM_PENDING"))
+      ),
+      http.get(`${BASE_URL}/:interviewId/review`, () => {
+        pollRequestCount += 1;
+        return HttpResponse.json({ proceed_state: "LLM_FAILED" });
+      })
+    );
+    renderWithProviders(<CodeReviewInterviewRoom interviewId={5} />);
+    const joinButton = await screen.findByRole("button", {
+      name: "면접 입장하기"
+    });
+    // 면접 조회가 끝난 뒤 폴링이 시작될 만큼 기다려도 입장 전에는 요청이 없다
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(pollRequestCount).toBe(0);
+
+    fireEvent.click(joinButton);
+
+    expect(
+      await screen.findByText(
+        "평가에 실패했어요. 같은 리뷰를 다시 제출해 주세요."
+      )
+    ).toBeInTheDocument();
+    expect(pollRequestCount).toBe(1);
+  });
 });

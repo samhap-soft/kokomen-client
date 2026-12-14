@@ -103,8 +103,12 @@ export const getReviewPhase = (
  * 평가가 끝나면 응답을 캐시에 끼워 넣지 않고 면접을 다시 조회한다. 단계 유니온의 필드를
  * 화면이 흉내 내서 만들지 않고, 서버가 준 단계를 그대로 따르기 위해서다.
  * 새로고침했을 때 서버가 평가 중(LLM_PENDING)이라고 답하면 같은 리뷰의 폴링을 한 번 이어 간다.
+ * 입장 화면에 머무는 동안 폴링 제한 시간이 지나지 않도록, 폴링은 입장(isJoined)한 뒤에 이어 간다.
  */
-export function useCodeReviewInterview(interviewId: number): {
+export function useCodeReviewInterview(
+  interviewId: number,
+  isJoined: boolean
+): {
   query: UseQueryResult<CodeReviewInterview>;
   evaluateMutation: UseMutationResult<
     CodeReviewStepResult,
@@ -145,10 +149,12 @@ export function useCodeReviewInterview(interviewId: number): {
   const hasResumedRef = useRef<boolean>(false);
   const { mutate: evaluate, isIdle } = evaluateMutation;
   useEffect(() => {
-    if (!isServerEvaluating || !isIdle || hasResumedRef.current) return;
+    if (!isJoined || !isServerEvaluating || !isIdle || hasResumedRef.current) {
+      return;
+    }
     hasResumedRef.current = true;
     evaluate(null);
-  }, [isServerEvaluating, isIdle, evaluate]);
+  }, [isJoined, isServerEvaluating, isIdle, evaluate]);
 
   /** 대기 초과 뒤에 같은 리뷰의 평가 결과를 다시 기다린다 */
   const { reset } = evaluateMutation;
