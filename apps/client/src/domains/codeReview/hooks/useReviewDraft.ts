@@ -32,7 +32,7 @@ export function useReviewDraft({
   enabled
 }: {
   interviewId: number;
-  /** 입장 전이거나 이미 제출했다면 false. 초안을 저장하지 않는다 */
+  /** 입장 전이거나 이미 제출했다면 false 이다. 이때는 초안을 저장하지 않는다 */
   enabled: boolean;
 }): {
   comments: ViewerComment[];

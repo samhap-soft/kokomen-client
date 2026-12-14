@@ -63,7 +63,7 @@ const systemDesignKeys: QueryKeyFactory<SystemDesignMethods> = {
     [...systemDesignKeys.all, id, "report"] as const
 };
 
-// 코드 리뷰 면접 (API 초안, 백엔드 작업 전에는 MSW 목으로 동작)
+// 코드 리뷰 면접이다. API 가 초안이므로 백엔드 작업 전에는 MSW 목으로 동작한다
 type CodeReviewMethods = {
   byInterviewId: (id: number | string) => QueryKey;
 };
