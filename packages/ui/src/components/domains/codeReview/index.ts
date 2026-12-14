@@ -11,6 +11,12 @@ export {
   lineSelectionReducer
 } from "./lineSelection";
 export type { LineSelectionAction, LineSelectionState } from "./lineSelection";
+export { FollowUpPanel } from "./followUpPanel";
+export type {
+  FollowUpHistoryItem,
+  FollowUpPanelProps,
+  FollowUpPanelStatus
+} from "./followUpPanel";
 export { PullRequestHeader } from "./pullRequestHeader";
 export type { PullRequestHeaderProps } from "./pullRequestHeader";
 export { ReviewCommentItem } from "./reviewCommentItem";

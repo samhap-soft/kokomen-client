@@ -1,47 +1,37 @@
 import type { LineRange } from "@kokomen/types";
-import {
-  FormEvent,
-  JSX,
-  KeyboardEvent,
-  useEffect,
-  useRef,
-  useState
-} from "react";
+import { FormEvent, JSX, KeyboardEvent, useEffect, useRef } from "react";
 import { Button } from "../../button";
 import { Textarea } from "../../textarea";
 import { formatLineRange } from "./lineSelection";
 
 export interface CommentComposerProps {
   range: LineRange;
-  /** 수정할 때 보여 줄 원래 본문이다 */
-  initialBody?: string;
+  /**
+   * 입력창에 적은 본문이다. 부모가 갖고 있어서, 범위를 바꿔 입력창이 다른 줄 아래에서
+   * 다시 그려져도 쓰던 본문이 남는다.
+   */
+  body: string;
+  // eslint-disable-next-line no-unused-vars
+  onBodyChange: (body: string) => void;
   submitLabel: string;
   maxLength: number;
   // eslint-disable-next-line no-unused-vars
   onSubmit: (body: string) => void;
   onCancel: () => void;
-  /**
-   * 입력창에 아직 반영하지 않은 본문이 있는지 알린다. 본문이 비어 있지 않고 처음 본문과 다르면 true 이다.
-   * 입력창이 닫히면 false 로 되돌린다. 호출마다 새 함수를 넘기면 매번 다시 알리므로 같은 함수를 넘긴다.
-   */
-  // eslint-disable-next-line no-unused-vars
-  onDirtyChange?: (isDirty: boolean) => void;
 }
 
 /** 코드 줄 아래에 끼우는 코멘트 입력창이며, 새 코멘트와 수정이 같이 쓴다 */
 export function CommentComposer({
   range,
-  initialBody = "",
+  body,
+  onBodyChange,
   submitLabel,
   maxLength,
   onSubmit,
-  onCancel,
-  onDirtyChange
+  onCancel
 }: CommentComposerProps): JSX.Element {
-  const [body, setBody] = useState<string>(initialBody);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const trimmed = body.trim();
-  const isDirty = trimmed !== "" && trimmed !== initialBody;
   const label = formatLineRange(range);
 
   useEffect(() => {
@@ -50,12 +40,6 @@ export function CommentComposer({
     textarea.focus();
     textarea.setSelectionRange(textarea.value.length, textarea.value.length);
   }, []);
-
-  useEffect(() => {
-    if (!isDirty) return;
-    onDirtyChange?.(true);
-    return () => onDirtyChange?.(false);
-  }, [isDirty, onDirtyChange]);
 
   const submit = (): void => {
     if (trimmed === "") return;
@@ -89,7 +73,7 @@ export function CommentComposer({
         aria-label={`${label} 코멘트`}
         value={body}
         maxLength={maxLength}
-        onChange={(event) => setBody(event.target.value)}
+        onChange={(event) => onBodyChange(event.target.value)}
         onKeyDown={handleKeyDown}
         size="sm"
         placeholder="어떤 문제가 있고 왜 문제인지 적어 주세요. 마크다운을 쓸 수 있고, 고친 코드는 ``` 코드 블록으로 제안해 보세요."
