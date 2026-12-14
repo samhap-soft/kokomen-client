@@ -22,8 +22,9 @@ import { useCallback, useEffect, useRef } from "react";
 
 const NETWORK_ERROR_MESSAGE: string =
   "네트워크 상태를 확인한 뒤 다시 시도해 주세요.";
-const FAILED_MESSAGE: string =
-  "평가에 실패했어요. 같은 리뷰를 다시 제출해 주세요.";
+/** 새로고침한 뒤처럼 오류 객체가 없을 때도 폴링 실패와 같은 문구를 쓴다 */
+const FAILED_MESSAGE: string = new CodeReviewEvaluationError("FAILED", "REVIEW")
+  .message;
 
 /** 서버 오류 문구({ message })는 명세대로 그대로 보여 준다 */
 const getErrorMessage = (error: unknown): string => {
@@ -42,7 +43,7 @@ const getErrorMessage = (error: unknown): string => {
  * - WRITING: 리뷰 작성 중. 제출이 실패했다면 error 에 안내가 있다.
  * - EVALUATING: 제출한 리뷰를 평가하는 중.
  * - STALLED: 서버는 평가 중인데 결과를 기다리지 못했다(대기 초과 · 네트워크). 다시 확인할 수 있다.
- * - FAILED: 서버가 평가에 실패했다고 답했다. 같은 리뷰를 다시 제출할 수 있다.
+ * - FAILED: 평가에 실패했다. 같은 리뷰를 다시 제출할 수 있다.
  * - FOLLOW_UP: 평가가 끝나 꼬리질문이 나왔다. questionNumber 는 지금 답할 질문의 번호(리뷰가 1번)이다.
  * - FINISHED: 면접이 끝났다.
  */
@@ -67,6 +68,13 @@ export const getReviewPhase = (
     };
   }
   if (evaluation.isPending) return { name: "EVALUATING" };
+  // 폴링이 평가 실패를 알렸다면 면접 조회가 아직 따라오지 않았어도 같은 리뷰를 다시 제출하게 한다
+  if (
+    evaluation.error instanceof CodeReviewEvaluationError &&
+    evaluation.error.kind === "FAILED"
+  ) {
+    return { name: "FAILED", message: evaluation.error.message };
+  }
   const error = evaluation.error
     ? getErrorMessage(evaluation.error)
     : undefined;
