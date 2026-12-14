@@ -43,10 +43,11 @@ export function CodeReviewInterviewRoom({
   interviewId: number;
 }): JSX.Element {
   const controller = useCodeReviewInterview(interviewId);
-  const { data, isPending, isError } = controller.query;
+  const { data, isPending } = controller.query;
 
   if (isPending) return <LoadingFullScreen className="h-screen w-screen" />;
-  if (isError) return <InterviewNotFoundError />;
+  // 이미 받은 면접이 있으면 백그라운드 재조회가 실패해도 면접실을 유지한다
+  if (!data) return <InterviewNotFoundError />;
   return (
     <CodeReviewRoomContent
       interviewId={interviewId}

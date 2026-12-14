@@ -67,6 +67,39 @@ const submitReview = async () => {
   fireEvent.click(await screen.findByRole("button", { name: "제출하기" }));
 };
 
+const SUBMITTED_REVIEW = {
+  comments: [
+    { start_line: 28, end_line: 28, body: "get() 예외를 처리해 주세요." }
+  ],
+  summary: "예외 처리가 약합니다."
+};
+
+/** 서버에 리뷰가 이미 있고 리뷰 단계에 머무는 면접 조회 응답이다 */
+const reviewStageInterview = (
+  interviewId: number,
+  proceedState: "LLM_PENDING" | "LLM_FAILED"
+) => ({
+  interview_id: interviewId,
+  interview_type: "CODE_REVIEW",
+  interview_state: "IN_PROGRESS",
+  difficulty: "BASIC",
+  problem: CODE_REVIEW_PROBLEM.problem,
+  prev_questions_and_answers: [],
+  cur_question_count: 1,
+  max_question_count: 4,
+  stage: "REVIEW",
+  cur_question_id: null,
+  cur_question: null,
+  cur_answer_proceed_state: proceedState,
+  review: {
+    comments: SUBMITTED_REVIEW.comments.map((item, index) => ({
+      ...item,
+      comment_id: index + 1
+    })),
+    summary: SUBMITTED_REVIEW.summary
+  }
+});
+
 describe("줄 선택 reducer", () => {
   const press = (
     state: LineSelectionState,
@@ -598,5 +631,36 @@ describe("코드 리뷰 면접실", () => {
     expect(await screen.findByText(FIRST_FOLLOW_UP)).toBeInTheDocument();
     expect(resubmitted).toEqual(submittedReview);
     expect(screen.getByText("리뷰 등급")).toBeInTheDocument();
+  });
+
+  it("평가를 기다리다 네트워크 오류가 나도 면접실을 없애지 않고 다시 확인하는 버튼을 보여 준다", async () => {
+    let interviewRequestCount = 0;
+    server.use(
+      http.get(`${BASE_URL}/:interviewId`, () => {
+        interviewRequestCount += 1;
+        // 처음 조회만 성공하고, 오류 뒤의 백그라운드 재조회는 네트워크 오류로 실패한다
+        return interviewRequestCount === 1
+          ? HttpResponse.json(reviewStageInterview(5, "LLM_PENDING"))
+          : HttpResponse.error();
+      }),
+      http.get(`${BASE_URL}/:interviewId/review`, () => HttpResponse.error())
+    );
+
+    renderWithProviders(<CodeReviewInterviewRoom interviewId={5} />);
+    await joinRoom();
+
+    expect(
+      await screen.findByText("네트워크 상태를 확인한 뒤 다시 시도해 주세요.")
+    ).toBeInTheDocument();
+    expect(interviewRequestCount).toBeGreaterThan(1);
+    expect(
+      screen.getByRole("button", { name: "결과 다시 확인하기" })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("면접을 불러올 수 없어요")
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("article", { name: "L28 코멘트" })
+    ).toBeInTheDocument();
   });
 });
