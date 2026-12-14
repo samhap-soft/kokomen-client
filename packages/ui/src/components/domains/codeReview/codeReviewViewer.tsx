@@ -32,6 +32,9 @@ export interface CodeReviewViewerProps {
   onUpdateComment: (id: number, body: string) => void;
   // eslint-disable-next-line no-unused-vars
   onDeleteComment: (id: number) => void;
+  /** 열려 있는 입력창에 아직 추가하지 않은 본문이 있는지 알린다. 부모가 제출을 막을 때 쓴다 */
+  // eslint-disable-next-line no-unused-vars
+  onUnsavedCommentChange?: (hasUnsavedComment: boolean) => void;
 }
 
 /** 끝 줄이 같은 코멘트는 그 줄 아래에 모은다. 시작 줄이 빠른 순, 같으면 단 순서다 */
@@ -67,7 +70,8 @@ export function CodeReviewViewer({
   maxCommentLength,
   onAddComment,
   onUpdateComment,
-  onDeleteComment
+  onDeleteComment,
+  onUnsavedCommentChange
 }: CodeReviewViewerProps): JSX.Element {
   const [rawSelection, dispatch] = useReducer(
     lineSelectionReducer,
@@ -141,6 +145,7 @@ export function CodeReviewViewer({
                     dispatch({ type: "cancel" });
                   }}
                   onCancel={() => dispatch({ type: "cancel" })}
+                  onDirtyChange={onUnsavedCommentChange}
                 />
               ) : (
                 <ReviewCommentItem
@@ -164,6 +169,7 @@ export function CodeReviewViewer({
                   dispatch({ type: "cancel" });
                 }}
                 onCancel={() => dispatch({ type: "cancel" })}
+                onDirtyChange={onUnsavedCommentChange}
               />
             )}
           </div>

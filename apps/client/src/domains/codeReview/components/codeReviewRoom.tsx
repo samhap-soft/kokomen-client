@@ -15,6 +15,7 @@ import {
 } from "@/domains/interview/components/room/roomTiles";
 import { useRoomMedia } from "@/domains/interview/components/room/useRoomMedia";
 import { clearAnswerDraft } from "@/domains/interview/hooks/useAnswerDraft";
+import { useInterviewDraftGuard } from "@/domains/interview/hooks/useInterviewDraftGuard";
 import { useInterviewerReaction } from "@/domains/interview/hooks/useInterviewerReaction";
 import { useSelectedInterviewer } from "@/domains/interview/hooks/useSelectedInterviewer";
 import { RankLabel } from "@/domains/interviewReport/components/rankLabel";
@@ -82,6 +83,11 @@ function CodeReviewRoomContent({
   const isWriting = phase.name === "WRITING";
   const isEvaluating = phase.name === "EVALUATING";
   const draft = useReviewDraft({ interviewId, enabled: isJoined && isWriting });
+  // 열린 입력창에 쓴 본문은 추가하기 전까지 제출과 초안에 들어가지 않는다
+  const [hasUnsavedComment, setHasUnsavedComment] = useState<boolean>(false);
+  useInterviewDraftGuard(
+    isJoined && isWriting && (draft.canSubmit || hasUnsavedComment)
+  );
   const { problem, review: submittedReview } = data;
   const lines = useMemo(() => splitCodeLines(problem.code), [problem.code]);
 
@@ -247,6 +253,7 @@ function CodeReviewRoomContent({
                 onAddComment={draft.addComment}
                 onUpdateComment={draft.updateComment}
                 onDeleteComment={draft.removeComment}
+                onUnsavedCommentChange={setHasUnsavedComment}
               />
             }
             sidePanel={
@@ -291,6 +298,7 @@ function CodeReviewRoomContent({
       <ReviewSubmitModal
         isOpen={submitModal.isOpen}
         commentCount={draft.comments.length}
+        hasUnsavedComment={hasUnsavedComment}
         onClose={submitModal.closeModal}
         onConfirm={submitReview}
       />

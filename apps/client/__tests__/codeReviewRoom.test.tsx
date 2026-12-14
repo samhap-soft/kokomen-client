@@ -46,10 +46,14 @@ const pressLine = (line: number, { shift = false } = {}) => {
   fireEvent.mouseUp(lineButton(line));
 };
 
-const writeComment = (range: string, body: string) => {
+const typeComment = (range: string, body: string) => {
   fireEvent.change(screen.getByRole("textbox", { name: `${range} 코멘트` }), {
     target: { value: body }
   });
+};
+
+const writeComment = (range: string, body: string) => {
+  typeComment(range, body);
   fireEvent.click(screen.getByRole("button", { name: "코멘트 추가" }));
 };
 
@@ -662,5 +666,66 @@ describe("코드 리뷰 면접실", () => {
     expect(
       screen.getByRole("article", { name: "L28 코멘트" })
     ).toBeInTheDocument();
+  });
+
+  it("입력창에 쓴 본문을 추가하지 않은 채 제출하려 하면 작성 중인 코멘트를 알리고 제출하지 못하게 한다", async () => {
+    await startRoom();
+    let submitRequestCount = 0;
+    server.use(
+      http.post(`${BASE_URL}/:interviewId/review`, () => {
+        submitRequestCount += 1;
+        return new HttpResponse(null, { status: 202 });
+      })
+    );
+    fireEvent.change(screen.getByRole("textbox", { name: "전체 총평" }), {
+      target: { value: "총평입니다." }
+    });
+    pressLine(23);
+    typeComment("L23", "아직 추가하지 않은 코멘트");
+
+    fireEvent.click(screen.getByRole("button", { name: "리뷰 제출" }));
+    expect(
+      await screen.findByText("작성 중인 코멘트가 있어요")
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "제출하기" })
+    ).not.toBeInTheDocument();
+
+    // 입력창으로 돌아가면 쓰던 본문이 그대로 있고, 아무것도 제출하지 않았다
+    fireEvent.click(
+      screen.getByRole("button", { name: "입력창으로 돌아가기" })
+    );
+    expect(screen.getByRole("textbox", { name: "L23 코멘트" })).toHaveValue(
+      "아직 추가하지 않은 코멘트"
+    );
+    expect(submitRequestCount).toBe(0);
+
+    // 코멘트를 추가하면 제출 확인으로 넘어간다
+    fireEvent.click(screen.getByRole("button", { name: "코멘트 추가" }));
+    fireEvent.click(screen.getByRole("button", { name: "리뷰 제출" }));
+    fireEvent.click(await screen.findByRole("button", { name: "제출하기" }));
+    await waitFor(() => expect(submitRequestCount).toBe(1));
+  });
+
+  it("작성 중인 내용이 있으면 새로고침할 때 확인창을 띄우고, 비어 있으면 띄우지 않는다", async () => {
+    await startRoom();
+    const isReloadBlocked = () => {
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(isReloadBlocked()).toBe(false);
+
+    pressLine(10);
+    typeComment("L10", "쓰다 만 코멘트");
+    expect(isReloadBlocked()).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "취소" }));
+    expect(isReloadBlocked()).toBe(false);
+
+    fireEvent.change(screen.getByRole("textbox", { name: "전체 총평" }), {
+      target: { value: "총평입니다." }
+    });
+    expect(isReloadBlocked()).toBe(true);
   });
 });

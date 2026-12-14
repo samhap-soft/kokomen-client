@@ -20,6 +20,12 @@ export interface CommentComposerProps {
   // eslint-disable-next-line no-unused-vars
   onSubmit: (body: string) => void;
   onCancel: () => void;
+  /**
+   * 입력창에 아직 반영하지 않은 본문이 있는지 알린다. 본문이 비어 있지 않고 처음 본문과 다르면 true 이다.
+   * 입력창이 닫히면 false 로 되돌린다. 호출마다 새 함수를 넘기면 매번 다시 알리므로 같은 함수를 넘긴다.
+   */
+  // eslint-disable-next-line no-unused-vars
+  onDirtyChange?: (isDirty: boolean) => void;
 }
 
 /** 코드 줄 아래에 끼우는 코멘트 입력창이며, 새 코멘트와 수정이 같이 쓴다 */
@@ -29,11 +35,13 @@ export function CommentComposer({
   submitLabel,
   maxLength,
   onSubmit,
-  onCancel
+  onCancel,
+  onDirtyChange
 }: CommentComposerProps): JSX.Element {
   const [body, setBody] = useState<string>(initialBody);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const trimmed = body.trim();
+  const isDirty = trimmed !== "" && trimmed !== initialBody;
   const label = formatLineRange(range);
 
   useEffect(() => {
@@ -42,6 +50,12 @@ export function CommentComposer({
     textarea.focus();
     textarea.setSelectionRange(textarea.value.length, textarea.value.length);
   }, []);
+
+  useEffect(() => {
+    if (!isDirty) return;
+    onDirtyChange?.(true);
+    return () => onDirtyChange?.(false);
+  }, [isDirty, onDirtyChange]);
 
   const submit = (): void => {
     if (trimmed === "") return;
