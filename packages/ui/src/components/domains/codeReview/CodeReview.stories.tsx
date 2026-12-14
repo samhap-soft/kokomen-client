@@ -5,7 +5,6 @@ import { JSX, useState } from "react";
 import { Badge } from "../../badge";
 import { CameraIcon, SettingIcon } from "../../icon";
 import { Button } from "../../button";
-import { CurrentQuestion } from "../interviews/room/currentQuestion";
 import { InterviewControlBar } from "../interviews/room/interviewControlBar";
 import { InterviewRoomHeader } from "../interviews/room/interviewRoomHeader";
 import { InterviewRoomLayout } from "../interviews/room/interviewRoomLayout";
@@ -17,6 +16,11 @@ import {
 } from "../interviews/room/storyInterviewers";
 import { CodeReviewViewer } from "./codeReviewViewer";
 import { CodeReviewWorkspace } from "./codeReviewWorkspace";
+import {
+  FollowUpPanel,
+  type FollowUpHistoryItem,
+  type FollowUpPanelStatus
+} from "./followUpPanel";
 import { PullRequestHeader } from "./pullRequestHeader";
 import type { ViewerComment } from "./reviewCommentItem";
 import { ReviewSidePanel, ReviewPanelStatus } from "./reviewSidePanel";
@@ -188,21 +192,110 @@ export const PanelFailed: StoryObj<typeof ReviewSidePanel> = {
   )
 };
 
-export const PanelResult: StoryObj<typeof ReviewSidePanel> = {
+const SAMPLE_QUESTION: { number: number; text: string } = {
+  number: 3,
+  text: "같은 상품을 두 사람이 동시에 마지막 1개를 주문하면 어떻게 되나요?"
+};
+
+const SAMPLE_HISTORY: FollowUpHistoryItem[] = [
+  {
+    id: 1,
+    number: 2,
+    question:
+      "쿠폰을 적용하는 부분에서, 회원과 쿠폰 사이의 관계는 어떻게 확인되고 있나요?",
+    answer:
+      "확인하지 않고 있어요. 다른 회원의 쿠폰 ID 를 보내도 적용될 것 같아서, 쿠폰 소유자와 요청한 회원이 같은지 먼저 검사해야 해요."
+  }
+];
+
+function FollowUpPreview({
+  status,
+  initialAnswer = "",
+  history = SAMPLE_HISTORY
+}: {
+  status: FollowUpPanelStatus;
+  initialAnswer?: string;
+  history?: FollowUpHistoryItem[];
+}): JSX.Element {
+  const [answer, setAnswer] = useState<string>(initialAnswer);
+  return (
+    <div className="w-[380px] bg-bg-layout p-4">
+      <FollowUpPanel
+        question={status.kind === "FINISHED" ? undefined : SAMPLE_QUESTION}
+        rank={<Badge type="success">직전 답변 등급 B</Badge>}
+        answer={answer}
+        maxAnswerLength={3000}
+        onAnswerChange={setAnswer}
+        draftStatus={
+          status.kind === "ANSWERING" && answer !== ""
+            ? "초안 자동 저장됨"
+            : undefined
+        }
+        review={{
+          commentCount: 3,
+          summary: "재고 차감과 주문 저장이 한 트랜잭션이 아니에요."
+        }}
+        history={history}
+        status={status}
+      />
+    </div>
+  );
+}
+
+export const FollowUpAnswering: StoryObj<typeof FollowUpPanel> = {
+  render: () => <FollowUpPreview status={{ kind: "ANSWERING" }} />
+};
+
+export const FollowUpAnsweringWithError: StoryObj<typeof FollowUpPanel> = {
   render: () => (
-    <PanelPreview
+    <FollowUpPreview
+      status={{ kind: "ANSWERING", error: "지금 질문이 아니에요." }}
+      initialAnswer="재고를 먼저 확인하고 차감하는 사이에 다른 요청이 끼어들 수 있어요."
+    />
+  )
+};
+
+export const FollowUpEvaluating: StoryObj<typeof FollowUpPanel> = {
+  render: () => (
+    <FollowUpPreview
+      status={{ kind: "EVALUATING" }}
+      initialAnswer="재고를 먼저 확인하고 차감하는 사이에 다른 요청이 끼어들 수 있어요."
+    />
+  )
+};
+
+export const FollowUpFailed: StoryObj<typeof FollowUpPanel> = {
+  render: () => (
+    <FollowUpPreview
       status={{
-        kind: "RESULT",
-        rank: <Badge type="success">리뷰 등급 B</Badge>,
-        followUp: (
-          <CurrentQuestion number={2}>
-            <span className="text-base">
-              재고 차감과 주문 저장 중 어느 쪽이 먼저 실패할 수 있는지 설명해
-              주세요.
-            </span>
-          </CurrentQuestion>
-        )
+        kind: "FAILED",
+        message: "평가에 실패했어요. 같은 답변을 다시 제출해 주세요.",
+        canResubmit: true,
+        onResubmit: fn()
       }}
+      initialAnswer="재고를 먼저 확인하고 차감하는 사이에 다른 요청이 끼어들 수 있어요."
+    />
+  )
+};
+
+export const FollowUpStalled: StoryObj<typeof FollowUpPanel> = {
+  render: () => (
+    <FollowUpPreview
+      status={{
+        kind: "STALLED",
+        message:
+          "평가가 오래 걸리고 있어요. 잠시 후 면접 상태를 다시 확인해 주세요.",
+        onRecheck: fn()
+      }}
+      initialAnswer="재고를 먼저 확인하고 차감하는 사이에 다른 요청이 끼어들 수 있어요."
+    />
+  )
+};
+
+export const FollowUpFinished: StoryObj<typeof FollowUpPanel> = {
+  render: () => (
+    <FollowUpPreview
+      status={{ kind: "FINISHED", questionCount: 4, onViewReport: fn() }}
     />
   )
 };
