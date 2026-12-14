@@ -205,8 +205,12 @@ function CodeReviewRoomContent({
     });
   };
 
-  // 새로고침한 뒤에는 직전 등급을 알 수 없어서 배지를 그리지 않는다
-  const lastRank: ReactNode = lastResult && (
+  // 새로고침한 뒤나, 대기 초과 뒤 재조회로 등급을 받지 못한 질문까지 넘어온 뒤에는
+  // 직전 등급을 알 수 없어서 배지를 그리지 않는다
+  const isLastResultCurrent =
+    lastResult !== null &&
+    lastResult.nextQuestionId === (followUpQuestion?.id ?? null);
+  const lastRank: ReactNode = isLastResultCurrent && (
     <div className="flex items-center gap-2">
       <span className="text-sm font-semibold text-text-secondary">
         {lastResult.target === "REVIEW" ? "리뷰 등급" : "직전 답변 등급"}

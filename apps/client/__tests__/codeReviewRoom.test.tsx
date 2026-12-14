@@ -1828,11 +1828,22 @@ describe("코드 리뷰 면접실의 꼬리질문", () => {
     /** 면접 조회와 질문별 폴링 응답을 테스트가 정한다. 정하지 않은 질문의 폴링은 평가 실패로 끝난다 */
     const scriptServer = (initial: CodeReviewInterview) => {
       let interview = initial;
+      let reviewPoller: (() => Response) | null = null;
       const pollers = new Map<number, () => Response>();
       const polledQuestionIds: number[] = [];
       server.use(
         http.get(`${BASE_URL}/:interviewId`, () =>
           HttpResponse.json(interview)
+        ),
+        http.post(
+          `${BASE_URL}/:interviewId/review`,
+          () => new HttpResponse(null, { status: 202 })
+        ),
+        http.get(
+          `${BASE_URL}/:interviewId/review`,
+          () =>
+            reviewPoller?.() ??
+            HttpResponse.json({ proceed_state: "LLM_FAILED" })
         ),
         http.post(
           `${BASE_URL}/:interviewId/questions/:questionId/answers`,
@@ -1857,9 +1868,29 @@ describe("코드 리뷰 면접실의 꼬리질문", () => {
         },
         onPoll: (questionId: number, respond: () => Response) => {
           pollers.set(questionId, respond);
+        },
+        onReviewPoll: (respond: () => Response) => {
+          reviewPoller = respond;
         }
       };
     };
+
+    /** 리뷰를 쓰는 중인 면접 조회 응답이다 */
+    const writingInterview = (): CodeReviewInterview => ({
+      interview_id: 5,
+      interview_type: "CODE_REVIEW",
+      interview_state: "IN_PROGRESS",
+      difficulty: "BASIC",
+      problem: CODE_REVIEW_PROBLEM.problem,
+      prev_questions_and_answers: [],
+      cur_question_count: 0,
+      max_question_count: 4,
+      stage: "REVIEW",
+      review: null,
+      cur_question_id: null,
+      cur_question: null,
+      cur_answer_proceed_state: "NONE"
+    });
 
     it.each([
       ["평가 실패", () => HttpResponse.json({ proceed_state: "LLM_FAILED" })],
@@ -1926,5 +1957,80 @@ describe("코드 리뷰 면접실의 꼬리질문", () => {
         expect(answerBox()).toBeEnabled();
       }
     );
+
+    it("답변 등급을 받은 뒤 다음 답변이 대기 초과로 끝나도 서버가 다음 질문을 열면 직전 답변 등급을 숨기고 지난 질문의 초안을 지운다", async () => {
+      const script = scriptServer(interviewAt(1));
+      script.onPoll(1, () => {
+        script.serve(interviewAt(2));
+        return completed(2, "A");
+      });
+      script.onPoll(2, () => {
+        // 결과를 기다리지 못하는 사이에 서버는 평가를 끝내고 다음 질문을 열었다
+        script.serve(interviewAt(3));
+        return HttpResponse.error();
+      });
+      renderWithProviders(<CodeReviewInterviewRoom interviewId={5} />);
+      await joinRoom();
+
+      typeAnswer("1번 질문의 답변이에요.");
+      submitAnswer();
+      expect(
+        await screen.findByText(FOLLOW_UP_QUESTIONS[1])
+      ).toBeInTheDocument();
+      expect(screen.getByText("직전 답변 등급")).toBeInTheDocument();
+
+      typeAnswer("2번 질문의 답변이에요.");
+      await waitFor(
+        () =>
+          expect(window.localStorage.getItem(DRAFT_KEY(5))).toContain(
+            "2번 질문의 답변이에요."
+          ),
+        { timeout: 3000 }
+      );
+      submitAnswer();
+
+      expect(
+        await screen.findByText(FOLLOW_UP_QUESTIONS[2])
+      ).toBeInTheDocument();
+      // 질문 3 앞의 등급은 방금 낸 질문 2의 것인데 받지 못했다. 질문 1의 등급을 직전 등급으로 보여 주면 틀리다
+      expect(screen.queryByText("직전 답변 등급")).not.toBeInTheDocument();
+      expect(screen.queryByText("리뷰 등급")).not.toBeInTheDocument();
+      expect(answerBox()).toHaveValue("");
+      await waitFor(() =>
+        expect(window.localStorage.getItem(DRAFT_KEY(5))).toBeNull()
+      );
+    });
+
+    it("리뷰 등급을 받은 뒤 첫 답변이 대기 초과로 끝나도 서버가 다음 질문을 열면 리뷰 등급을 숨긴다", async () => {
+      const script = scriptServer(writingInterview());
+      script.onReviewPoll(() => {
+        script.serve(interviewAt(1));
+        return completed(1, "C");
+      });
+      script.onPoll(1, () => {
+        script.serve(interviewAt(2));
+        return HttpResponse.error();
+      });
+      renderWithProviders(<CodeReviewInterviewRoom interviewId={5} />);
+      await joinRoom();
+
+      fireEvent.change(screen.getByRole("textbox", { name: "전체 총평" }), {
+        target: { value: "총평입니다." }
+      });
+      await submitReview();
+      expect(
+        await screen.findByText(FOLLOW_UP_QUESTIONS[0])
+      ).toBeInTheDocument();
+      expect(screen.getByText("리뷰 등급")).toBeInTheDocument();
+
+      typeAnswer("1번 질문의 답변이에요.");
+      submitAnswer();
+
+      expect(
+        await screen.findByText(FOLLOW_UP_QUESTIONS[1])
+      ).toBeInTheDocument();
+      expect(screen.queryByText("리뷰 등급")).not.toBeInTheDocument();
+      expect(screen.queryByText("직전 답변 등급")).not.toBeInTheDocument();
+    });
   });
 });

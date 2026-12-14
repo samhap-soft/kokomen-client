@@ -214,6 +214,11 @@ export const getReviewPhase = (
 export type CodeReviewLastResult = {
   target: CodeReviewEvaluationTarget;
   rank: AnswerScore;
+  /**
+   * 이 결과로 열린 질문의 ID 이다. 마지막 답변의 결과라면 다음 질문이 없어서 null 이다.
+   * 대기 초과 뒤 재조회로 더 뒤의 질문이 열렸다면 이 값과 지금 질문이 달라서, 등급이 어느 답변의 것인지 알 수 없다.
+   */
+  nextQuestionId: number | null;
 };
 
 /** 꼬리질문 답변 요청이다. answer 가 null 이면 이미 낸 답변의 평가 결과만 기다린다 */
@@ -276,7 +281,11 @@ export function useCodeReviewInterview(
         : pollCodeReviewResult(interviewId),
     // 다시 조회가 끝날 때까지 평가 중으로 둔다. 서버 상태와 화면이 어긋났을 수 있는 실패도 다시 조회한다
     onSuccess: (result) => {
-      setLastResult({ target: "REVIEW", rank: result.cur_answer_rank });
+      setLastResult({
+        target: "REVIEW",
+        rank: result.cur_answer_rank,
+        nextQuestionId: result.next_question_id
+      });
       return refetch();
     },
     onError: refetch
@@ -302,13 +311,26 @@ export function useCodeReviewInterview(
           }),
     onSuccess: (result, { questionId }) => {
       clearFollowUpDraft(interviewId, questionId);
-      setLastResult({ target: "ANSWER", rank: result.cur_answer_rank });
+      setLastResult({
+        target: "ANSWER",
+        rank: result.cur_answer_rank,
+        nextQuestionId: result.next_question_id
+      });
       return refetch();
     },
     onError: refetch
   });
 
   const interview = query.data;
+
+  // 서버가 평가를 끝낸 질문의 답변 초안은 쓸 일이 없다. 대기 초과 뒤 재조회로 다음 질문이 열려서
+  // 이 화면이 평가 성공을 받지 못한 질문도 여기서 지운다
+  useEffect(() => {
+    for (const { question_id } of interview?.prev_questions_and_answers ?? []) {
+      clearFollowUpDraft(interviewId, question_id);
+    }
+  }, [interview, interviewId]);
+
   const isServerEvaluating =
     interview?.interview_state === "IN_PROGRESS" &&
     interview.stage === "REVIEW" &&
