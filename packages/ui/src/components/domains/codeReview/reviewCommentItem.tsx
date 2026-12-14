@@ -18,8 +18,29 @@ export interface ViewerComment {
 
 const getCommentElementId = (id: number): string => `review-comment-${id}`;
 
+const HIGHLIGHT_DURATION_MS = 2000;
+
+/** 코멘트마다 강조를 끄는 타이머이다. 같은 코멘트로 다시 이동하면 이전 타이머를 지우고 2초를 새로 센다 */
+const highlightTimers = new Map<HTMLElement, number>();
+
 /**
- * 같은 화면의 코멘트로 스크롤하고 키보드 초점도 옮긴다.
+ * 이동한 코멘트를 잠깐 강조한다. 마우스로 눌러서 옮긴 초점에는 focus-visible 표시가 없어서,
+ * 초점 표시와 별개로 data-highlighted 속성을 붙이고 스타일은 이 속성으로 준다.
+ */
+const highlightReviewComment = (element: HTMLElement): void => {
+  window.clearTimeout(highlightTimers.get(element));
+  element.setAttribute("data-highlighted", "");
+  highlightTimers.set(
+    element,
+    window.setTimeout(() => {
+      element.removeAttribute("data-highlighted");
+      highlightTimers.delete(element);
+    }, HIGHLIGHT_DURATION_MS)
+  );
+};
+
+/**
+ * 같은 화면의 코멘트로 스크롤하고 키보드 초점도 옮긴 뒤, 어느 코멘트인지 알 수 있게 잠깐 강조한다.
  * 리포트의 핵심 포인트 목록에서 "찾은 코멘트"로 이동할 때 쓴다.
  */
 export const scrollToReviewComment = (id: number): void => {
@@ -32,6 +53,7 @@ export const scrollToReviewComment = (id: number): void => {
     block: "center"
   });
   element.focus({ preventScroll: true });
+  highlightReviewComment(element);
 };
 
 export interface ReviewCommentItemProps {
@@ -57,7 +79,7 @@ export function ReviewCommentItem({
       id={getCommentElementId(comment.id)}
       tabIndex={-1}
       aria-label={`${label} 코멘트`}
-      className="flex flex-col gap-2 rounded-xl border border-border bg-bg-base p-3 focus-visible:outline-2 focus-visible:outline-primary"
+      className="flex flex-col gap-2 rounded-xl border border-border bg-bg-base p-3 transition-colors focus-visible:outline-2 focus-visible:outline-primary data-highlighted:border-primary data-highlighted:ring-2 data-highlighted:ring-primary-border"
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">

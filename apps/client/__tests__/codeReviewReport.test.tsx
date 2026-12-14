@@ -290,6 +290,45 @@ describe("코드 리뷰 리포트", () => {
     expect(within(missed).queryByRole("button")).not.toBeInTheDocument();
   });
 
+  it("코멘트로 이동하면 그 코멘트를 2초 동안 강조하고, 다시 누르면 2초를 새로 센다", async () => {
+    mockScrollIntoView();
+    renderReport(await finishInterview());
+    const found = within(
+      await screen.findByRole("region", { name: "핵심 포인트" })
+    ).getAllByRole("listitem")[0];
+    const comment = screen.getByRole("article", { name: "L23 코멘트" });
+    const other = screen.getByRole("article", { name: "L28 코멘트" });
+    expect(comment).not.toHaveAttribute("data-highlighted");
+
+    jest.useFakeTimers();
+    try {
+      // 마우스로 눌러도 초점 표시(focus-visible)와 상관없이 강조가 보여야 한다
+      fireEvent.click(
+        within(found).getByRole("button", { name: "L23 코멘트로 이동" })
+      );
+      expect(comment).toHaveAttribute("data-highlighted");
+      expect(other).not.toHaveAttribute("data-highlighted");
+
+      act(() => {
+        jest.advanceTimersByTime(1500);
+      });
+      fireEvent.click(
+        within(found).getByRole("button", { name: "L23 코멘트로 이동" })
+      );
+      act(() => {
+        jest.advanceTimersByTime(1500);
+      });
+      expect(comment).toHaveAttribute("data-highlighted");
+
+      act(() => {
+        jest.advanceTimersByTime(500);
+      });
+      expect(comment).not.toHaveAttribute("data-highlighted");
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it("총평 원문과 리뷰 피드백, 꼬리질문별 질문 · 답변 · 등급 · 피드백을 보여 준다", async () => {
     renderReport(await finishInterview());
 
