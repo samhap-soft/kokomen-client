@@ -337,6 +337,34 @@ describe("코드 리뷰 리포트", () => {
     ).toBeInTheDocument();
   });
 
+  it("찾은 코멘트의 ID 는 있는데 코멘트를 못 찾으면 총평에서 지적했다고 하지 않고 이동 버튼 없이 범위만 보여 준다", async () => {
+    const interviewId = await finishInterview();
+    const { data } = await client.get<CodeReviewReport>(
+      `/${interviewId}/report`
+    );
+    server.use(
+      http.get(`${BASE_URL}/:interviewId/report`, () =>
+        HttpResponse.json({
+          ...data,
+          core_points: data.core_points.map((point) =>
+            point.id === 1 ? { ...point, matched_comment_ids: [999] } : point
+          )
+        })
+      )
+    );
+    renderReport(interviewId);
+
+    const first = within(
+      await screen.findByRole("region", { name: "핵심 포인트" })
+    ).getAllByRole("listitem")[0];
+    expect(first).toHaveTextContent("발견");
+    expect(first).toHaveTextContent("L23");
+    expect(
+      within(first).queryByText("총평에서 지적했어요.")
+    ).not.toBeInTheDocument();
+    expect(within(first).queryByRole("button")).not.toBeInTheDocument();
+  });
+
   it("랭킹 점수가 내려가면 마이너스로 보여 준다", async () => {
     const interviewId = await finishInterview();
     const { data } = await client.get<CodeReviewReport>(

@@ -298,23 +298,23 @@ function CorePointItem({
         )}
       </div>
       <p className="text-base text-text-primary">{point.description}</p>
-      {point.is_found && (
+      {/* 코멘트 ID 가 비어 있을 때만 총평에서 찾은 것이다. ID 가 있는데 코멘트를 못 찾으면 이동할 곳이 없을 뿐이다 */}
+      {point.is_found && point.matched_comment_ids.length === 0 && (
+        <p className="text-sm text-text-secondary">총평에서 지적했어요.</p>
+      )}
+      {point.is_found && matchedComments.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
-          {matchedComments.length === 0 ? (
-            <p className="text-sm text-text-secondary">총평에서 지적했어요.</p>
-          ) : (
-            matchedComments.map((comment) => (
-              <Button
-                key={comment.comment_id}
-                type="button"
-                variant="secondary"
-                size="small"
-                onClick={() => scrollToReviewComment(comment.comment_id)}
-              >
-                {formatLineRange(comment)} 코멘트로 이동
-              </Button>
-            ))
-          )}
+          {matchedComments.map((comment) => (
+            <Button
+              key={comment.comment_id}
+              type="button"
+              variant="secondary"
+              size="small"
+              onClick={() => scrollToReviewComment(comment.comment_id)}
+            >
+              {formatLineRange(comment)} 코멘트로 이동
+            </Button>
+          ))}
         </div>
       )}
     </li>
