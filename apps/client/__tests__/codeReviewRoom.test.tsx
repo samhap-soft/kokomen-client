@@ -248,6 +248,39 @@ describe("줄 선택 reducer", () => {
     expect(press(editing, 10)).toMatchObject({ status: "dragging", body: "" });
   });
 
+  it("새 코멘트 입력창에 본문이 있으면 다른 코멘트를 고치려는 동작을 무시한다", () => {
+    const composing = lineSelectionReducer(
+      lineSelectionReducer(press(IDLE_LINE_SELECTION, 49), {
+        type: "release"
+      }),
+      { type: "change", body: "쓰던 본문" }
+    );
+
+    expect(
+      lineSelectionReducer(composing, {
+        type: "edit",
+        commentId: 3,
+        body: "원래 본문"
+      })
+    ).toBe(composing);
+  });
+
+  it("새 코멘트 입력창이 비었거나 공백뿐이면 다른 코멘트를 고치러 갈 수 있다", () => {
+    const composing = lineSelectionReducer(press(IDLE_LINE_SELECTION, 49), {
+      type: "release"
+    });
+    const edit = { type: "edit", commentId: 3, body: "원래 본문" } as const;
+    const editing = { status: "editing", commentId: 3, body: "원래 본문" };
+
+    expect(lineSelectionReducer(composing, edit)).toEqual(editing);
+    expect(
+      lineSelectionReducer(
+        lineSelectionReducer(composing, { type: "change", body: "  \n " }),
+        edit
+      )
+    ).toEqual(editing);
+  });
+
   it("열린 입력창이 없으면 본문이 바뀌어도 상태가 그대로이다", () => {
     expect(
       lineSelectionReducer(IDLE_LINE_SELECTION, { type: "change", body: "a" })
@@ -944,6 +977,57 @@ describe("코드 리뷰 면접실", () => {
     expect(
       screen.getByRole("article", { name: "L28 코멘트" })
     ).toHaveTextContent("get() 예외를 처리해 주세요.");
+  });
+
+  it("새 코멘트를 쓰는 중에 다른 코멘트의 수정을 누르면 안내를 보여 주고 쓰던 본문을 지킨다", async () => {
+    await startRoom();
+    pressLine(28);
+    writeComment("L28", "get() 예외를 처리해 주세요.");
+    pressLine(40);
+    typeComment("L40", "쓰는 중인 본문");
+    const guide = "작성 중인 코멘트를 먼저 추가하거나 취소해 주세요.";
+    expect(screen.queryByText(guide)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "L28 코멘트 수정" }));
+
+    expect(screen.getByText(guide)).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "L40 코멘트" })).toHaveValue(
+      "쓰는 중인 본문"
+    );
+    expect(
+      screen.queryByRole("textbox", { name: "L28 코멘트" })
+    ).not.toBeInTheDocument();
+
+    // 안내대로 쓰던 코멘트를 추가하면 안내가 사라지고 고칠 수 있다
+    fireEvent.click(screen.getByRole("button", { name: "코멘트 추가" }));
+    expect(screen.queryByText(guide)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "L28 코멘트 수정" }));
+    expect(screen.getByRole("textbox", { name: "L28 코멘트" })).toHaveValue(
+      "get() 예외를 처리해 주세요."
+    );
+  });
+
+  it("작성 중인 코멘트가 비어 있으면 안내 없이 다른 코멘트를 고칠 수 있고, 안내는 본문을 고치면 사라진다", async () => {
+    await startRoom();
+    pressLine(28);
+    writeComment("L28", "get() 예외를 처리해 주세요.");
+    const guide = "작성 중인 코멘트를 먼저 추가하거나 취소해 주세요.";
+
+    pressLine(40);
+    fireEvent.click(screen.getByRole("button", { name: "L28 코멘트 수정" }));
+    expect(screen.queryByText(guide)).not.toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "L28 코멘트" })).toHaveValue(
+      "get() 예외를 처리해 주세요."
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "취소" }));
+    pressLine(40);
+    typeComment("L40", "쓰는 중인 본문");
+    fireEvent.click(screen.getByRole("button", { name: "L28 코멘트 수정" }));
+    expect(screen.getByText(guide)).toBeInTheDocument();
+
+    typeComment("L40", "쓰는 중인 본문을 더 씀");
+    expect(screen.queryByText(guide)).not.toBeInTheDocument();
   });
 
   describe("줄 번호를 누른 채 포인터로 범위를 고를 때", () => {

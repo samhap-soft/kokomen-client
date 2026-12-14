@@ -7,14 +7,17 @@ import {
   useEffect,
   useMemo,
   useReducer,
-  useRef
+  useRef,
+  useState
 } from "react";
 import { cn } from "../../../utils";
 import { CommentComposer } from "./commentComposer";
 import {
   getSelectedRange,
+  hasNewCommentBody,
   IDLE_LINE_SELECTION,
-  lineSelectionReducer
+  lineSelectionReducer,
+  type LineSelectionState
 } from "./lineSelection";
 import { ReviewCommentItem, ViewerComment } from "./reviewCommentItem";
 
@@ -108,6 +111,23 @@ export function CodeReviewViewer({
     [onUnsavedCommentChange]
   );
 
+  // 쓰던 새 코멘트 때문에 막힌 "수정"이다. 막힌 순간의 선택 상태를 함께 담아서,
+  // 입력창의 본문이나 열린 입력창이 바뀌면(selection 이 다른 값이 되면) 안내가 저절로 사라진다
+  const [blockedEdit, setBlockedEdit] = useState<{
+    commentId: number;
+    selection: LineSelectionState;
+  } | null>(null);
+  const blockedEditCommentId =
+    blockedEdit?.selection === selection ? blockedEdit.commentId : null;
+
+  const handleEdit = (comment: ViewerComment): void => {
+    // 쓰던 본문이 있으면 reducer 가 이 동작을 무시하므로, 왜 안 열리는지만 알려 준다
+    if (hasNewCommentBody(selection)) {
+      setBlockedEdit({ commentId: comment.id, selection });
+    }
+    dispatch({ type: "edit", commentId: comment.id, body: comment.body });
+  };
+
   // 뷰어 안(입력창 포함)에서 누른 Esc 만 입력창을 닫는다. 제출 확인 모달처럼 다른 곳의 Esc 가 쓰던 본문을 지우면 안 된다
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (event.key === "Escape" && !event.defaultPrevented) {
@@ -195,16 +215,18 @@ export function CodeReviewViewer({
                   key={comment.id}
                   comment={comment}
                   readOnly={readOnly}
-                  onEdit={() =>
-                    dispatch({
-                      type: "edit",
-                      commentId: comment.id,
-                      body: comment.body
-                    })
-                  }
+                  onEdit={() => handleEdit(comment)}
                   onDelete={() => onDeleteComment(comment.id)}
                 />
               )
+            )}
+            {threadComments.some(({ id }) => id === blockedEditCommentId) && (
+              <p
+                role="alert"
+                className="rounded-lg bg-warning-bg px-3 py-2 text-sm font-semibold text-warning-text"
+              >
+                작성 중인 코멘트를 먼저 추가하거나 취소해 주세요.
+              </p>
             )}
             {composingRange && (
               <CommentComposer

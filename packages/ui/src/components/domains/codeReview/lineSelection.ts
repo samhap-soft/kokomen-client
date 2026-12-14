@@ -11,6 +11,8 @@ import type { LineRange } from "@kokomen/types";
  * - dragging: 줄 번호를 누른 채로 범위를 고르는 중이다. anchor 는 누른 줄이고 head 는 지금 포인터가 있는 줄이다. 이미 쓰던 본문은 이어 간다.
  * - composing: 고른 범위의 끝 줄 아래에 새 코멘트 입력창이 열려 있다. Shift+클릭이 anchor 를 기준으로 범위를 늘린다.
  * - editing: 이미 단 코멘트를 그 자리에서 고치는 중이다. body 는 고치는 중인 본문이다.
+ *
+ * 새 코멘트 입력창에 본문이 있으면(hasNewCommentBody) 다른 코멘트를 고치러 갈 수 없다. 확인 없이 본문이 사라지기 때문이다.
  */
 export type LineSelectionState =
   | { status: "idle" }
@@ -28,7 +30,7 @@ export type LineSelectionAction =
   | { type: "enter"; line: number }
   /** 포인터를 뗐다. 드래그 중이었다면 입력창을 연다 */
   | { type: "release" }
-  /** body 는 고칠 코멘트의 지금 본문이다 */
+  /** body 는 고칠 코멘트의 지금 본문이다. 새 코멘트 입력창에 본문이 있으면 무시한다 */
   | { type: "edit"; commentId: number; body: string }
   /** 열린 입력창의 본문이 바뀌었다 */
   | { type: "change"; body: string }
@@ -36,6 +38,10 @@ export type LineSelectionAction =
   | { type: "cancel" };
 
 export const IDLE_LINE_SELECTION: LineSelectionState = { status: "idle" };
+
+/** 새 코멘트 입력창에 아직 추가하지 않은 본문이 있는지이다(공백뿐이면 없는 것으로 본다) */
+export const hasNewCommentBody = (state: LineSelectionState): boolean =>
+  state.status === "composing" && state.body.trim() !== "";
 
 export const lineSelectionReducer = (
   state: LineSelectionState,
@@ -60,11 +66,13 @@ export const lineSelectionReducer = (
         ? { ...state, status: "composing" }
         : state;
     case "edit":
-      return {
-        status: "editing",
-        commentId: action.commentId,
-        body: action.body
-      };
+      return hasNewCommentBody(state)
+        ? state
+        : {
+            status: "editing",
+            commentId: action.commentId,
+            body: action.body
+          };
     case "change":
       return state.status === "idle" ? state : { ...state, body: action.body };
     case "cancel":
