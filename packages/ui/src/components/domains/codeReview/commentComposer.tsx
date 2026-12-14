@@ -13,7 +13,7 @@ import { formatLineRange } from "./lineSelection";
 
 export interface CommentComposerProps {
   range: LineRange;
-  /** 수정할 때 원래 본문 */
+  /** 수정할 때 보여 줄 원래 본문이다 */
   initialBody?: string;
   submitLabel: string;
   maxLength: number;
@@ -22,7 +22,7 @@ export interface CommentComposerProps {
   onCancel: () => void;
 }
 
-/** 코드 줄 아래에 끼우는 코멘트 입력창. 새 코멘트와 수정이 같이 쓴다 */
+/** 코드 줄 아래에 끼우는 코멘트 입력창이며, 새 코멘트와 수정이 같이 쓴다 */
 export function CommentComposer({
   range,
   initialBody = "",

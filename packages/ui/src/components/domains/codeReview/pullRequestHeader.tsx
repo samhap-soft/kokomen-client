@@ -13,13 +13,13 @@ const LANGUAGE_LABELS: Record<CodeReviewLanguage, string> = {
 
 export interface PullRequestHeaderProps {
   title: string;
-  /** 마크다운 */
+  /** 마크다운 형식이다 */
   description: string;
   fileName: string;
   language: CodeReviewLanguage;
 }
 
-/** 리뷰할 PR 의 제목과 설명, 파일 이름과 언어 */
+/** 리뷰할 PR 의 제목과 설명, 파일 이름과 언어를 보여 준다 */
 export function PullRequestHeader({
   title,
   description,

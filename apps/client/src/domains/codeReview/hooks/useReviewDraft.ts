@@ -20,7 +20,7 @@ const nextCommentId = (comments: ViewerComment[]): number =>
   Math.max(0, ...comments.map(({ id }) => id)) + 1;
 
 /**
- * 제출 전 코멘트와 총평. 면접 ID 별로 localStorage 에 초안을 저장하고, 새로고침하면 되살린다.
+ * 제출하기 전의 코멘트와 총평을 다룬다. 면접 ID 별로 localStorage 에 초안을 저장하고, 새로고침하면 되살린다.
  * 코멘트를 모두 지우고 총평도 비우면 저장한 초안도 지워서, 지운 코멘트가 되살아나지 않게 한다.
  */
 export function useReviewDraft({

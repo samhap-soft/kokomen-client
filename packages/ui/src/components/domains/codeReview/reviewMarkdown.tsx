@@ -9,7 +9,7 @@ export interface ReviewMarkdownProps {
 }
 
 /**
- * PR 설명과 코멘트 본문처럼 코드 리뷰 화면에서 쓰는 마크다운.
+ * PR 설명과 코멘트 본문처럼 코드 리뷰 화면에서 쓰는 마크다운을 그린다.
  * 코드 블록으로 고친 코드를 제안할 수 있도록 pre 와 인라인 코드를 구분해서 그린다.
  */
 export function ReviewMarkdown({

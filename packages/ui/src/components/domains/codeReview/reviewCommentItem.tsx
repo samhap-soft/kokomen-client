@@ -4,7 +4,7 @@ import { Button } from "../../button";
 import { formatLineRange } from "./lineSelection";
 import { ReviewMarkdown } from "./reviewMarkdown";
 
-/** 화면에 보이는 코멘트. 아직 제출 전이면 id 는 클라이언트가 붙이고, 제출한 뒤에는 서버의 comment_id 다 */
+/** 화면에 보이는 코멘트이다. 아직 제출 전이면 id 는 클라이언트가 붙이고, 제출한 뒤에는 서버의 comment_id 다 */
 export interface ViewerComment {
   id: number;
   start_line: number;
@@ -20,7 +20,7 @@ export interface ReviewCommentItemProps {
   onDelete: () => void;
 }
 
-/** 코드 줄 아래에 붙는 코멘트 카드. 삭제는 한 번 더 눌러 확인한다 */
+/** 코드 줄 아래에 붙는 코멘트 카드이며, 삭제는 한 번 더 눌러 확인한다 */
 export function ReviewCommentItem({
   comment,
   readOnly,

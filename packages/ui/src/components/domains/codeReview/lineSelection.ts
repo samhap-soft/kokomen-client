@@ -1,7 +1,7 @@
 import type { LineRange } from "@kokomen/types";
 
 /**
- * 코드 뷰어에서 입력창이 열리는 과정을 한 곳에서 다루는 상태 기계.
+ * 코드 뷰어에서 입력창이 열리는 과정을 한 곳에서 다루는 상태 기계이다.
  * 입력창은 한 번에 하나만 열리므로, 줄 선택과 코멘트 수정을 같은 상태로 둔다.
  *
  * - idle: 열린 입력창이 없다.
@@ -23,7 +23,7 @@ export type LineSelectionAction =
   /** 포인터를 뗐다. 드래그 중이었다면 입력창을 연다 */
   | { type: "release" }
   | { type: "edit"; commentId: number }
-  /** Esc 나 취소 버튼. 입력창을 닫는다 */
+  /** Esc 나 취소 버튼을 눌렀다. 입력창을 닫는다 */
   | { type: "cancel" };
 
 export const IDLE_LINE_SELECTION: LineSelectionState = { status: "idle" };
@@ -55,7 +55,7 @@ export const lineSelectionReducer = (
   }
 };
 
-/** 고르는 중이거나 입력창이 열린 범위. anchor 가 head 보다 아래여도 start_line 이 항상 작다 */
+/** 고르는 중이거나 입력창이 열린 범위이며, anchor 가 head 보다 아래여도 start_line 이 항상 작다 */
 export const getSelectedRange = (
   state: LineSelectionState
 ): LineRange | null =>
@@ -66,6 +66,6 @@ export const getSelectedRange = (
       }
     : null;
 
-/** 한 줄이면 `L23`, 여러 줄이면 `L49-L53` */
+/** 범위를 한 줄이면 `L23`, 여러 줄이면 `L49-L53` 으로 적는다 */
 export const formatLineRange = ({ start_line, end_line }: LineRange): string =>
   start_line === end_line ? `L${start_line}` : `L${start_line}-L${end_line}`;
