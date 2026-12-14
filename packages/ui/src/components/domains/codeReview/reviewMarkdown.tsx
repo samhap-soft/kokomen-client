@@ -69,14 +69,13 @@ export function ReviewMarkdown({
               {children}
             </a>
           ),
-          code: ({ children, className: codeClassName }) =>
-            codeClassName ? (
-              <code className="font-mono text-[13px]">{children}</code>
-            ) : (
-              <code className="rounded bg-fill-secondary px-1.5 py-0.5 font-mono text-[13px]">
-                {children}
-              </code>
-            ),
+          // react-markdown v10 에는 inline prop 이 없고, 언어를 적지 않은 fenced code 는 className 도 없다.
+          // 그래서 부모가 pre 인 code 는 블록 코드로 보고 상자 스타일은 pre 가 정한다
+          code: ({ children }) => (
+            <code className="font-mono text-[13px] not-in-[pre]:rounded not-in-[pre]:bg-fill-secondary not-in-[pre]:px-1.5 not-in-[pre]:py-0.5">
+              {children}
+            </code>
+          ),
           pre: ({ children }) => (
             <pre className="mb-2 overflow-x-auto rounded-lg bg-bg-layout p-3 leading-5 last:mb-0">
               {children}
