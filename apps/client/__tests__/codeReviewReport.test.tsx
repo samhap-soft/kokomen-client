@@ -92,10 +92,27 @@ const missedLines = () =>
 const range = (start: number, end: number) =>
   Array.from({ length: end - start + 1 }, (_, index) => start + index);
 
+/** jsdom 에는 scrollIntoView 가 없어서, 쓰는 테스트가 끝나면 원래 상태로 되돌려 다른 테스트에 남지 않게 한다 */
+const hadScrollIntoView = "scrollIntoView" in Element.prototype;
+const originalScrollIntoView = Element.prototype.scrollIntoView;
+const mockScrollIntoView = () => {
+  const scrollIntoView = jest.fn();
+  Element.prototype.scrollIntoView = scrollIntoView;
+  return scrollIntoView;
+};
+
 describe("코드 리뷰 리포트", () => {
   beforeEach(() => {
     resetCodeReviewMock();
     server.use(...codeReviewHandlers);
+  });
+
+  afterEach(() => {
+    if (hadScrollIntoView) {
+      Element.prototype.scrollIntoView = originalScrollIntoView;
+    } else {
+      Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+    }
   });
 
   it("예시 리뷰로 끝낸 면접은 총점, B등급, 핵심 포인트 1개 발견과 추가 지적 2개, 랭킹 점수 변화를 보여 준다", async () => {
@@ -252,8 +269,7 @@ describe("코드 리뷰 리포트", () => {
   });
 
   it("찾은 핵심 포인트의 코멘트 이동 버튼을 누르면 그 코멘트로 스크롤한다", async () => {
-    const scrollIntoView = jest.fn();
-    Element.prototype.scrollIntoView = scrollIntoView;
+    const scrollIntoView = mockScrollIntoView();
     renderReport(await finishInterview());
 
     const found = within(
