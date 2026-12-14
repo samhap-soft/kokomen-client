@@ -15,9 +15,18 @@ import {
   resetCodeReviewMock
 } from "@/mocks/handlers/codeReview";
 import { CODE_REVIEW_PROBLEM } from "@/mocks/fixtures/codeReview";
-import { startCodeReviewInterview } from "@/domains/codeReview/api";
+import {
+  CodeReviewEvaluationError,
+  startCodeReviewInterview
+} from "@/domains/codeReview/api";
 import { CodeReviewInterviewRoom } from "@/domains/codeReview/components/codeReviewRoom";
 import { CODE_REVIEW_LIMITS } from "@/domains/codeReview/constants";
+import { getReviewPhase } from "@/domains/codeReview/hooks/useCodeReviewInterview";
+import type {
+  CodeReviewInterview,
+  CodeReviewInterviewFollowUp
+} from "@kokomen/types";
+import { mockReplace } from "jest.setup";
 import {
   formatLineRange,
   getSelectedRange,
@@ -1095,5 +1104,561 @@ describe("코드 리뷰 면접실", () => {
 
       expect(window.localStorage.getItem(DRAFT_KEY(5))).toContain("남은 초안");
     });
+  });
+});
+
+/** 서버 상태를 직접 만들 때 쓴다. 지금 질문의 번호가 2(리뷰 다음)인 꼬리질문 단계이다 */
+const followUpInterview = (
+  overrides: Partial<CodeReviewInterviewFollowUp> = {}
+): CodeReviewInterview => ({
+  interview_id: 5,
+  interview_type: "CODE_REVIEW",
+  interview_state: "IN_PROGRESS",
+  difficulty: "BASIC",
+  problem: CODE_REVIEW_PROBLEM.problem,
+  prev_questions_and_answers: [],
+  cur_question_count: 1,
+  max_question_count: 4,
+  stage: "FOLLOW_UP",
+  review: { comments: [], summary: "총평만 적었어요." },
+  cur_question_id: 1,
+  cur_question: FIRST_FOLLOW_UP,
+  cur_answer_proceed_state: "NONE",
+  ...overrides
+});
+
+describe("getReviewPhase 의 꼬리질문 단계", () => {
+  const idle = { isPending: false, error: null };
+  const phaseOf = (
+    interview: CodeReviewInterview,
+    answer: { isPending: boolean; error: unknown } = idle,
+    review: { isPending: boolean; error: unknown } = idle
+  ) => getReviewPhase(interview, { review, answer });
+
+  it("질문 번호는 제출한 수에서 구하고, 현재 질문의 답변을 이미 제출했다면 그 답변을 다시 세지 않는다", () => {
+    expect(phaseOf(followUpInterview({ cur_question_count: 1 }))).toMatchObject(
+      { name: "ANSWERING", question: { number: 2, isLast: false } }
+    );
+    // 두 번째 답변을 평가 중이다. 제출한 수는 3이지만 아직 3번째 질문(번호 3)에 답하는 중이다
+    expect(
+      phaseOf(
+        followUpInterview({
+          cur_question_count: 3,
+          cur_question_id: 2,
+          cur_answer_proceed_state: "LLM_PENDING"
+        })
+      )
+    ).toMatchObject({
+      name: "ANSWER_EVALUATING",
+      question: { id: 2, number: 3, isLast: false }
+    });
+    expect(phaseOf(followUpInterview({ cur_question_count: 3 }))).toMatchObject(
+      {
+        name: "ANSWERING",
+        question: { number: 4, isLast: true }
+      }
+    );
+  });
+
+  it("답할 수 있는 상태에서는 지난 질문의 대기 초과 오류를 보여 주지 않고, 제출이 거절된 이유는 보여 준다", () => {
+    const timeout = new CodeReviewEvaluationError("TIMEOUT", "ANSWER");
+    expect(
+      phaseOf(followUpInterview(), { isPending: false, error: timeout })
+    ).toEqual(expect.objectContaining({ name: "ANSWERING", error: undefined }));
+
+    const conflict = Object.assign(new Error("conflict"), {
+      isAxiosError: true,
+      response: { data: { message: "지금 질문이 아니에요." } }
+    });
+    expect(
+      phaseOf(followUpInterview(), { isPending: false, error: conflict })
+    ).toMatchObject({ name: "ANSWERING", error: "지금 질문이 아니에요." });
+  });
+
+  it("리뷰를 기다리다 남은 오류는 꼬리질문 단계에 영향을 주지 않는다", () => {
+    expect(
+      phaseOf(followUpInterview(), idle, {
+        isPending: false,
+        error: new CodeReviewEvaluationError("TIMEOUT", "REVIEW")
+      })
+    ).toEqual(expect.objectContaining({ name: "ANSWERING", error: undefined }));
+  });
+
+  it("새로고침한 뒤 평가 실패 상태에는 오류 객체가 없어도 답변을 다시 제출하라고 안내한다", () => {
+    expect(
+      phaseOf(followUpInterview({ cur_answer_proceed_state: "LLM_FAILED" }))
+    ).toEqual(
+      expect.objectContaining({
+        name: "ANSWER_FAILED",
+        message: "평가에 실패했어요. 같은 답변을 다시 제출해 주세요."
+      })
+    );
+  });
+
+  it("서버가 평가 중인데 결과를 기다리지 못했다면 다시 확인하게 한다", () => {
+    expect(
+      phaseOf(followUpInterview({ cur_answer_proceed_state: "LLM_PENDING" }), {
+        isPending: false,
+        error: new CodeReviewEvaluationError("TIMEOUT", "ANSWER")
+      })
+    ).toMatchObject({ name: "ANSWER_STALLED" });
+  });
+});
+
+describe("코드 리뷰 면접실의 꼬리질문", () => {
+  const FOLLOW_UP_QUESTIONS = CODE_REVIEW_PROBLEM.follow_up_questions;
+  const answerBox = () => screen.getByRole("textbox", { name: "나의 답변" });
+  const typeAnswer = (value: string) =>
+    fireEvent.change(answerBox(), { target: { value } });
+  const submitAnswer = () =>
+    fireEvent.click(screen.getByRole("button", { name: "답변 제출" }));
+  const EVALUATING_NOTICE = "면접관이 답변을 읽고 있어요";
+  const FAILED_NOTICE = "평가에 실패했어요. 같은 답변을 다시 제출해 주세요.";
+
+  const post = (path: string, body: unknown) =>
+    fetch(`${BASE_URL}/${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    });
+
+  /** 평가에는 처음 두 번의 조회가 LLM_PENDING 이라서, 세 번 조회하면 평가가 끝난다 */
+  const pollThrice = async (path: string) => {
+    for (let count = 0; count < 3; count += 1) {
+      await fetch(`${BASE_URL}/${path}`);
+    }
+  };
+
+  /** 리뷰를 내고 평가를 끝낸 뒤, 주어진 답변으로 앞쪽 꼬리질문을 차례로 끝낸 면접을 만든다 */
+  const createInterview = async (answers: string[] = []) => {
+    const { interview_id } = await startCodeReviewInterview();
+    await post(`${interview_id}/review`, {
+      comments: [],
+      summary: "총평만 적었어요."
+    });
+    await pollThrice(`${interview_id}/review`);
+    for (const [index, answer] of answers.entries()) {
+      await post(`${interview_id}/questions/${index + 1}/answers`, { answer });
+      await pollThrice(`${interview_id}/questions/${index + 1}`);
+    }
+    return interview_id;
+  };
+
+  const renderInterview = async (interviewId: number) => {
+    renderWithProviders(<CodeReviewInterviewRoom interviewId={interviewId} />);
+    await joinRoom();
+  };
+
+  beforeEach(() => {
+    window.localStorage.clear();
+    resetCodeReviewMock();
+    mockReplace.mockClear();
+    server.use(...codeReviewHandlers);
+  });
+
+  it("리뷰를 낸 뒤 꼬리질문 3개에 차례로 답하면 완료 화면이 나오고, 리포트 보기가 리포트 주소로 이동한다", async () => {
+    const { interviewId } = await startRoom();
+    fireEvent.change(screen.getByRole("textbox", { name: "전체 총평" }), {
+      target: { value: "예외 처리가 약합니다." }
+    });
+    await submitReview();
+
+    // 리뷰 평가가 끝나면 첫 꼬리질문이 나오고, 리뷰가 1번이라 진행은 2 / 4 이다
+    expect(
+      await screen.findByText(FOLLOW_UP_QUESTIONS[0], {}, { timeout: 10000 })
+    ).toBeInTheDocument();
+    expect(screen.getByText("질문 2 / 4")).toBeInTheDocument();
+    expect(screen.getByText("리뷰 등급")).toBeInTheDocument();
+    // 아직 답하지 않았으니 제출할 수 없다
+    expect(screen.getByRole("button", { name: "답변 제출" })).toBeDisabled();
+
+    const answers = [
+      "재고를 확인하고 차감하는 사이에 다른 요청이 끼어들면 둘 다 통과할 수 있어요.",
+      "쿠폰 소유자와 요청한 회원이 같은지 확인하지 않아서 다른 회원의 쿠폰도 쓸 수 있어요.",
+      "트랜잭션을 붙여도 예외를 삼키고 null 을 돌려주면 롤백되지 않아요."
+    ];
+    for (const [index, answer] of answers.entries()) {
+      typeAnswer(answer);
+      submitAnswer();
+      expect(await screen.findByText(EVALUATING_NOTICE)).toBeInTheDocument();
+      // 평가 중에는 입력과 제출을 막는다
+      expect(answerBox()).toBeDisabled();
+      expect(screen.getByRole("button", { name: /평가 중/ })).toBeDisabled();
+
+      if (index < answers.length - 1) {
+        expect(
+          await screen.findByText(
+            FOLLOW_UP_QUESTIONS[index + 1],
+            {},
+            { timeout: 10000 }
+          )
+        ).toBeInTheDocument();
+        // 답할 때마다 진행이 올라가고, 새 질문의 입력창은 비어 있으며, 낸 답변은 기록에 남는다
+        expect(screen.getByText(`질문 ${index + 3} / 4`)).toBeInTheDocument();
+        expect(answerBox()).toHaveValue("");
+        expect(answerBox()).toBeEnabled();
+        expect(screen.getByText("직전 답변 등급")).toBeInTheDocument();
+        expect(screen.getByText(answer)).toBeInTheDocument();
+      }
+    }
+
+    // 마지막 답변의 평가가 끝나면 완료 화면이 나온다
+    expect(
+      await screen.findByText("수고했어요", {}, { timeout: 10000 })
+    ).toBeInTheDocument();
+    expect(screen.getByText(/질문 4개를 모두 마쳤어요/)).toBeInTheDocument();
+    expect(screen.getByText("질문 4 / 4")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "나의 답변" })).toBeNull();
+    for (const answer of answers) {
+      expect(screen.getByText(answer)).toBeInTheDocument();
+    }
+    expect(mockReplace).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "리포트 보기" }));
+    expect(mockReplace).toHaveBeenCalledWith(
+      `/interviews/${interviewId}/code-review-report`
+    );
+  }, 60000);
+
+  it("끝난 면접을 열면 입장하지 않고도 완료 화면과 지금까지의 질문과 답변을 보여 준다", async () => {
+    const answers = [
+      "첫 번째 답변이에요.",
+      "두 번째 답변이에요.",
+      "세 번째 답변이에요."
+    ];
+    const interviewId = await createInterview(answers);
+    // 이전에 쓰던 초안이 남아 있어도 끝난 면접에서는 지운다
+    window.localStorage.setItem(
+      DRAFT_KEY(interviewId),
+      JSON.stringify({ progressKey: "3", value: "남은 초안", savedAt: 1 })
+    );
+
+    renderWithProviders(<CodeReviewInterviewRoom interviewId={interviewId} />);
+
+    expect(await screen.findByText("수고했어요")).toBeInTheDocument();
+    expect(screen.getByText("질문 4 / 4")).toBeInTheDocument();
+    for (const [index, answer] of answers.entries()) {
+      expect(screen.getByText(answer)).toBeInTheDocument();
+      expect(screen.getByText(FOLLOW_UP_QUESTIONS[index])).toBeInTheDocument();
+    }
+    // 새로고침한 뒤에는 등급을 알 수 없어서 배지를 그리지 않는다
+    expect(screen.queryByText("직전 답변 등급")).not.toBeInTheDocument();
+    expect(window.localStorage.getItem(DRAFT_KEY(interviewId))).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "리포트 보기" }));
+    expect(mockReplace).toHaveBeenCalledWith(
+      `/interviews/${interviewId}/code-review-report`
+    );
+  });
+
+  it("답변 평가 중에 다시 들어오면 입장한 뒤에 같은 질문의 폴링을 이어서 다음 질문을 보여 준다", async () => {
+    const interviewId = await createInterview();
+    await post(`${interviewId}/questions/1/answers`, {
+      answer: "새로고침 전에 낸 답변이에요."
+    });
+
+    await renderInterview(interviewId);
+
+    // 평가 중에는 입력을 막고, 아직 답변을 평가하는 중이라 진행은 그대로 2 / 4 이다
+    expect(await screen.findByText(EVALUATING_NOTICE)).toBeInTheDocument();
+    expect(screen.getByText("질문 2 / 4")).toBeInTheDocument();
+    expect(answerBox()).toBeDisabled();
+    expect(
+      await screen.findByText(FOLLOW_UP_QUESTIONS[1], {}, { timeout: 10000 })
+    ).toBeInTheDocument();
+    expect(screen.getByText("질문 3 / 4")).toBeInTheDocument();
+    expect(screen.getByText("직전 답변 등급")).toBeInTheDocument();
+    expect(
+      screen.getByText("새로고침 전에 낸 답변이에요.")
+    ).toBeInTheDocument();
+    expect(answerBox()).toBeEnabled();
+  }, 20000);
+
+  it("평가 중 폴링은 입장하기 전에는 하지 않고, 면접 조회가 준 질문 ID 로 이어 간다", async () => {
+    const polledQuestionIds: string[] = [];
+    server.use(
+      http.get(`${BASE_URL}/:interviewId`, () =>
+        HttpResponse.json(
+          followUpInterview({
+            cur_question_count: 2,
+            cur_question_id: 777,
+            cur_answer_proceed_state: "LLM_PENDING"
+          })
+        )
+      ),
+      http.get(
+        `${BASE_URL}/:interviewId/questions/:questionId`,
+        ({ params }) => {
+          polledQuestionIds.push(String(params.questionId));
+          return HttpResponse.json({ proceed_state: "LLM_FAILED" });
+        }
+      )
+    );
+    renderWithProviders(<CodeReviewInterviewRoom interviewId={5} />);
+    const joinButton = await screen.findByRole("button", {
+      name: "면접 입장하기"
+    });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(polledQuestionIds).toEqual([]);
+
+    fireEvent.click(joinButton);
+
+    expect(await screen.findByText(FAILED_NOTICE)).toBeInTheDocument();
+    expect(polledQuestionIds).toEqual(["777"]);
+  });
+
+  it("답변 평가에 실패하면 같은 질문에 다시 제출할 수 있고, 진행 표시는 늘지 않는다", async () => {
+    const interviewId = await createInterview();
+    await renderInterview(interviewId);
+    const failingAnswer = `재고 문제를 놓쳤어요. ${CODE_REVIEW_FAILURE_PHRASE}`;
+
+    typeAnswer(failingAnswer);
+    submitAnswer();
+    expect(await screen.findByText(EVALUATING_NOTICE)).toBeInTheDocument();
+
+    expect(
+      await screen.findByText(FAILED_NOTICE, {}, { timeout: 10000 })
+    ).toBeInTheDocument();
+    expect(screen.getByText("질문 2 / 4")).toBeInTheDocument();
+    // 입력한 답변은 그대로 있고 고칠 수 있으며, 제출은 패널의 다시 제출하기로 한다
+    expect(answerBox()).toHaveValue(failingAnswer);
+    expect(answerBox()).toBeEnabled();
+    expect(
+      screen.queryByRole("button", { name: "답변 제출" })
+    ).not.toBeInTheDocument();
+
+    // 같은 답변을 다시 내면 목이 다시 실패시킨다
+    fireEvent.click(screen.getByRole("button", { name: "다시 제출하기" }));
+    expect(await screen.findByText(EVALUATING_NOTICE)).toBeInTheDocument();
+    expect(
+      await screen.findByText(FAILED_NOTICE, {}, { timeout: 10000 })
+    ).toBeInTheDocument();
+
+    // 답변을 고쳐 다시 내면 평가가 끝나고 다음 질문으로 넘어간다
+    typeAnswer("재고 차감과 주문 저장이 한 트랜잭션이 아니에요.");
+    fireEvent.click(screen.getByRole("button", { name: "다시 제출하기" }));
+    expect(
+      await screen.findByText(FOLLOW_UP_QUESTIONS[1], {}, { timeout: 10000 })
+    ).toBeInTheDocument();
+    expect(screen.getByText("질문 3 / 4")).toBeInTheDocument();
+    expect(answerBox()).toHaveValue("");
+  }, 40000);
+
+  it("평가 실패 상태로 새로고침해도 저장된 초안으로 같은 질문에 다시 제출할 수 있다", async () => {
+    const interviewId = await createInterview();
+    await post(`${interviewId}/questions/1/answers`, {
+      answer: `실패하는 답변이에요. ${CODE_REVIEW_FAILURE_PHRASE}`
+    });
+    await pollThrice(`${interviewId}/questions/1`);
+    // 실패한 답변은 서버에 남지 않으므로, 다시 낼 답변은 제출할 때 저장해 둔 초안에서 되살린다
+    window.localStorage.setItem(
+      DRAFT_KEY(interviewId),
+      JSON.stringify({
+        progressKey: "1",
+        value: "저장해 둔 초안이에요.",
+        savedAt: Date.now()
+      })
+    );
+
+    await renderInterview(interviewId);
+
+    expect(await screen.findByText(FAILED_NOTICE)).toBeInTheDocument();
+    expect(answerBox()).toHaveValue("저장해 둔 초안이에요.");
+    fireEvent.click(screen.getByRole("button", { name: "다시 제출하기" }));
+    expect(
+      await screen.findByText(FOLLOW_UP_QUESTIONS[1], {}, { timeout: 10000 })
+    ).toBeInTheDocument();
+  }, 20000);
+
+  it("실패한 답변을 다시 내는 요청이 거절되면 그 오류 문구를 보여 준다", async () => {
+    const interviewId = await createInterview();
+    await post(`${interviewId}/questions/1/answers`, {
+      answer: `실패하는 답변이에요. ${CODE_REVIEW_FAILURE_PHRASE}`
+    });
+    await pollThrice(`${interviewId}/questions/1`);
+    window.localStorage.setItem(
+      DRAFT_KEY(interviewId),
+      JSON.stringify({ progressKey: "1", value: "초안", savedAt: Date.now() })
+    );
+    server.use(
+      http.post(`${BASE_URL}/:interviewId/questions/:questionId/answers`, () =>
+        HttpResponse.json({ message: "지금 질문이 아니에요." }, { status: 409 })
+      )
+    );
+    await renderInterview(interviewId);
+    await screen.findByText(FAILED_NOTICE);
+
+    fireEvent.click(screen.getByRole("button", { name: "다시 제출하기" }));
+
+    expect(
+      await screen.findByText("지금 질문이 아니에요.")
+    ).toBeInTheDocument();
+    expect(screen.queryByText(FAILED_NOTICE)).not.toBeInTheDocument();
+    expect(answerBox()).toHaveValue("초안");
+  });
+
+  it.each([
+    [409, "지금 질문이 아니에요."],
+    [409, "이미 답변을 제출했어요."],
+    [400, "답변은 1~3000자로 적어 주세요."]
+  ])(
+    "제출이 %i 로 거절되면 서버가 준 message(%s)를 보여 주고, 쓰던 답변은 그대로 두어 다시 제출할 수 있다",
+    async (status, message) => {
+      const interviewId = await createInterview();
+      await renderInterview(interviewId);
+      server.use(
+        http.post(
+          `${BASE_URL}/:interviewId/questions/:questionId/answers`,
+          () => HttpResponse.json({ message }, { status })
+        )
+      );
+
+      typeAnswer("쓰던 답변이에요.");
+      submitAnswer();
+
+      expect(await screen.findByText(message)).toBeInTheDocument();
+      expect(answerBox()).toHaveValue("쓰던 답변이에요.");
+      expect(answerBox()).toBeEnabled();
+      expect(screen.getByRole("button", { name: "답변 제출" })).toBeEnabled();
+      expect(screen.queryByText(EVALUATING_NOTICE)).not.toBeInTheDocument();
+    }
+  );
+
+  it("답변을 기다리다 네트워크 오류가 나면 안내와 다시 확인하는 버튼을 보여 주고, 누르면 같은 질문의 결과를 이어서 기다린다", async () => {
+    const interviewId = await createInterview();
+    await renderInterview(interviewId);
+    server.use(
+      http.get(`${BASE_URL}/:interviewId/questions/:questionId`, () =>
+        HttpResponse.error()
+      )
+    );
+
+    typeAnswer("답변이에요.");
+    submitAnswer();
+
+    expect(
+      await screen.findByText("네트워크 상태를 확인한 뒤 다시 시도해 주세요.")
+    ).toBeInTheDocument();
+    expect(answerBox()).toBeDisabled();
+    // 이미 받은 면접이 있어서 면접실은 그대로이다
+    expect(screen.getByText("질문 2 / 4")).toBeInTheDocument();
+
+    server.use(...codeReviewHandlers);
+    fireEvent.click(screen.getByRole("button", { name: "결과 다시 확인하기" }));
+
+    expect(
+      await screen.findByText(FOLLOW_UP_QUESTIONS[1], {}, { timeout: 10000 })
+    ).toBeInTheDocument();
+  }, 20000);
+
+  describe("답변 초안", () => {
+    it("쓰는 답변을 질문 ID 를 진행 키로 저장하고, 새로고침하면 같은 질문의 초안을 되살린다", async () => {
+      const interviewId = await createInterview();
+      const { unmount } = renderWithProviders(
+        <CodeReviewInterviewRoom interviewId={interviewId} />
+      );
+      await joinRoom();
+
+      typeAnswer("쓰다 만 답변이에요.");
+      await waitFor(() =>
+        expect(
+          JSON.parse(
+            window.localStorage.getItem(DRAFT_KEY(interviewId)) ?? "null"
+          )
+        ).toMatchObject({ progressKey: "1", value: "쓰다 만 답변이에요." })
+      );
+      expect(screen.getByText("초안 자동 저장됨")).toBeInTheDocument();
+      unmount();
+
+      await renderInterview(interviewId);
+      expect(answerBox()).toHaveValue("쓰다 만 답변이에요.");
+    });
+
+    it("리뷰 초안을 정리해도 질문 ID 를 진행 키로 둔 답변 초안은 지우지 않는다", async () => {
+      const interviewId = await createInterview();
+      window.localStorage.setItem(
+        DRAFT_KEY(interviewId),
+        JSON.stringify({
+          progressKey: "1",
+          value: "남아 있는 답변 초안",
+          savedAt: Date.now()
+        })
+      );
+
+      await renderInterview(interviewId);
+
+      expect(answerBox()).toHaveValue("남아 있는 답변 초안");
+      // 리뷰를 이미 냈으므로 리뷰 초안 정리가 돌았지만 답변 초안은 그대로이다
+      expect(window.localStorage.getItem(DRAFT_KEY(interviewId))).toContain(
+        "남아 있는 답변 초안"
+      );
+    });
+
+    it("다른 질문의 초안은 지금 질문의 입력창에 되살리지 않는다", async () => {
+      const interviewId = await createInterview();
+      window.localStorage.setItem(
+        DRAFT_KEY(interviewId),
+        JSON.stringify({
+          progressKey: "2",
+          value: "다음 질문의 초안",
+          savedAt: Date.now()
+        })
+      );
+
+      await renderInterview(interviewId);
+
+      expect(answerBox()).toHaveValue("");
+    });
+
+    it("제출한 답변의 평가가 끝나면 그 질문의 초안을 지우고, 다음 질문 입력창에는 넘기지 않는다", async () => {
+      const interviewId = await createInterview();
+      await renderInterview(interviewId);
+
+      typeAnswer("제출할 답변이에요.");
+      await waitFor(() =>
+        expect(window.localStorage.getItem(DRAFT_KEY(interviewId))).toContain(
+          "제출할 답변이에요."
+        )
+      );
+      submitAnswer();
+
+      expect(
+        await screen.findByText(FOLLOW_UP_QUESTIONS[1], {}, { timeout: 10000 })
+      ).toBeInTheDocument();
+      expect(window.localStorage.getItem(DRAFT_KEY(interviewId))).toBeNull();
+      expect(answerBox()).toHaveValue("");
+    }, 20000);
+
+    it("서버에 리뷰가 이미 있으면 남은 리뷰 초안(진행 키 REVIEW)은 꼬리질문 단계에서 지워진다", async () => {
+      const interviewId = await createInterview();
+      window.localStorage.setItem(
+        DRAFT_KEY(interviewId),
+        JSON.stringify({
+          progressKey: "REVIEW",
+          value: { comments: [], summary: "남은 리뷰 초안" },
+          savedAt: Date.now()
+        })
+      );
+
+      await renderInterview(interviewId);
+
+      expect(answerBox()).toHaveValue("");
+      expect(window.localStorage.getItem(DRAFT_KEY(interviewId))).toBeNull();
+    });
+  });
+
+  it("답변을 쓰는 중이면 새로고침 확인창을 띄우고, 답변이 비어 있으면 띄우지 않는다", async () => {
+    const interviewId = await createInterview();
+    await renderInterview(interviewId);
+    const hasGuard = () => {
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+
+    expect(hasGuard()).toBe(false);
+    typeAnswer("쓰는 중인 답변");
+    expect(hasGuard()).toBe(true);
+    typeAnswer("   ");
+    expect(hasGuard()).toBe(false);
   });
 });
