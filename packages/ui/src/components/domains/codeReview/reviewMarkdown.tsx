@@ -1,4 +1,4 @@
-import { JSX } from "react";
+import { JSX, memo } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { cn } from "../../../utils";
@@ -11,8 +11,9 @@ export interface ReviewMarkdownProps {
 /**
  * PR 설명과 코멘트 본문처럼 코드 리뷰 화면에서 쓰는 마크다운을 그린다.
  * 코드 블록으로 고친 코드를 제안할 수 있도록 pre 와 인라인 코드를 구분해서 그린다.
+ * 입력창에 글자를 칠 때마다 뷰어가 다시 그려지므로, 내용이 같으면 다시 해석하지 않는다.
  */
-export function ReviewMarkdown({
+export const ReviewMarkdown = memo(function ReviewMarkdown({
   content,
   className
 }: ReviewMarkdownProps): JSX.Element {
@@ -87,4 +88,4 @@ export function ReviewMarkdown({
       </Markdown>
     </div>
   );
-}
+});

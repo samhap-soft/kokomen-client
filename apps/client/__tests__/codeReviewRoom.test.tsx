@@ -114,10 +114,20 @@ describe("줄 선택 reducer", () => {
 
   it("줄을 누르면 한 줄을 고르고, 떼면 그 줄 아래에 입력창이 열린다", () => {
     const dragging = press(IDLE_LINE_SELECTION, 23);
-    expect(dragging).toEqual({ status: "dragging", anchor: 23, head: 23 });
+    expect(dragging).toEqual({
+      status: "dragging",
+      anchor: 23,
+      head: 23,
+      body: ""
+    });
 
     const composing = lineSelectionReducer(dragging, { type: "release" });
-    expect(composing).toEqual({ status: "composing", anchor: 23, head: 23 });
+    expect(composing).toEqual({
+      status: "composing",
+      anchor: 23,
+      head: 23,
+      body: ""
+    });
     expect(getSelectedRange(composing)).toEqual({
       start_line: 23,
       end_line: 23
@@ -129,7 +139,12 @@ describe("줄 선택 reducer", () => {
       type: "enter",
       line: 49
     });
-    expect(dragging).toEqual({ status: "dragging", anchor: 53, head: 49 });
+    expect(dragging).toEqual({
+      status: "dragging",
+      anchor: 53,
+      head: 49,
+      body: ""
+    });
     expect(getSelectedRange(dragging)).toEqual({
       start_line: 49,
       end_line: 53
@@ -149,7 +164,12 @@ describe("줄 선택 reducer", () => {
     const extended = lineSelectionReducer(press(composing, 53, true), {
       type: "release"
     });
-    expect(extended).toEqual({ status: "composing", anchor: 49, head: 53 });
+    expect(extended).toEqual({
+      status: "composing",
+      anchor: 49,
+      head: 53,
+      body: ""
+    });
   });
 
   it("Shift 없이 다른 줄을 누르면 새 범위를 시작한다", () => {
@@ -159,24 +179,88 @@ describe("줄 선택 reducer", () => {
     expect(press(composing, 53)).toEqual({
       status: "dragging",
       anchor: 53,
-      head: 53
+      head: 53,
+      body: ""
     });
+  });
+
+  it("입력창이 열린 채로 다른 줄을 누르거나 Shift+클릭으로 늘려도 쓰던 본문을 이어 간다", () => {
+    const composing = lineSelectionReducer(
+      lineSelectionReducer(press(IDLE_LINE_SELECTION, 49), {
+        type: "release"
+      }),
+      { type: "change", body: "쓰던 본문" }
+    );
+
+    const moved = press(composing, 53);
+    expect(moved).toEqual({
+      status: "dragging",
+      anchor: 53,
+      head: 53,
+      body: "쓰던 본문"
+    });
+    const extended = lineSelectionReducer(press(composing, 53, true), {
+      type: "release"
+    });
+    expect(extended).toEqual({
+      status: "composing",
+      anchor: 49,
+      head: 53,
+      body: "쓰던 본문"
+    });
+  });
+
+  it("닫은 입력창의 본문은 다음 입력창으로 이어지지 않는다", () => {
+    const composing = lineSelectionReducer(
+      lineSelectionReducer(press(IDLE_LINE_SELECTION, 49), {
+        type: "release"
+      }),
+      { type: "change", body: "쓰던 본문" }
+    );
+    const closed = lineSelectionReducer(composing, { type: "cancel" });
+
+    expect(press(closed, 53)).toMatchObject({ status: "dragging", body: "" });
+  });
+
+  it("코멘트를 고치는 중에 줄을 누르면 고치던 본문이 아니라 빈 새 입력창을 연다", () => {
+    const editing = lineSelectionReducer(IDLE_LINE_SELECTION, {
+      type: "edit",
+      commentId: 3,
+      body: "원래 본문"
+    });
+    expect(editing).toEqual({
+      status: "editing",
+      commentId: 3,
+      body: "원래 본문"
+    });
+    expect(
+      lineSelectionReducer(editing, { type: "change", body: "고친 본문" })
+    ).toEqual({ status: "editing", commentId: 3, body: "고친 본문" });
+    expect(press(editing, 10)).toMatchObject({ status: "dragging", body: "" });
+  });
+
+  it("열린 입력창이 없으면 본문이 바뀌어도 상태가 그대로이다", () => {
+    expect(
+      lineSelectionReducer(IDLE_LINE_SELECTION, { type: "change", body: "a" })
+    ).toBe(IDLE_LINE_SELECTION);
   });
 
   it("idle 에서 Shift+클릭하면 누른 줄만 고른다", () => {
     expect(press(IDLE_LINE_SELECTION, 30, true)).toEqual({
       status: "dragging",
       anchor: 30,
-      head: 30
+      head: 30,
+      body: ""
     });
   });
 
   it("취소하면 어느 상태에서든 idle 이 되고, 코멘트 수정은 선택 범위가 없다", () => {
     const editing = lineSelectionReducer(IDLE_LINE_SELECTION, {
       type: "edit",
-      commentId: 3
+      commentId: 3,
+      body: "본문"
     });
-    expect(editing).toEqual({ status: "editing", commentId: 3 });
+    expect(editing).toEqual({ status: "editing", commentId: 3, body: "본문" });
     expect(getSelectedRange(editing)).toBeNull();
     expect(lineSelectionReducer(editing, { type: "cancel" })).toBe(
       IDLE_LINE_SELECTION
@@ -773,6 +857,80 @@ describe("코드 리뷰 면접실", () => {
     fireEvent.click(screen.getByRole("button", { name: "리뷰 제출" }));
     fireEvent.click(await screen.findByRole("button", { name: "제출하기" }));
     await waitFor(() => expect(submitRequestCount).toBe(1));
+  });
+
+  it("입력창이 열린 채 다른 줄을 누르면 쓰던 본문이 새 줄 아래의 입력창에 남는다", async () => {
+    await startRoom();
+    pressLine(10);
+    typeComment("L10", "쓰던 본문");
+
+    pressLine(20);
+
+    expect(
+      screen.queryByRole("textbox", { name: "L10 코멘트" })
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "L20 코멘트" })).toHaveValue(
+      "쓰던 본문"
+    );
+    fireEvent.click(screen.getByRole("button", { name: "코멘트 추가" }));
+    expect(
+      screen.getByRole("article", { name: "L20 코멘트" })
+    ).toHaveTextContent("쓰던 본문");
+  });
+
+  it("입력창이 열린 채 Shift+클릭으로 범위를 늘려도 쓰던 본문이 남는다", async () => {
+    await startRoom();
+    pressLine(10);
+    typeComment("L10", "쓰던 본문");
+
+    pressLine(14, { shift: true });
+
+    expect(screen.getByRole("textbox", { name: "L10-L14 코멘트" })).toHaveValue(
+      "쓰던 본문"
+    );
+    fireEvent.click(screen.getByRole("button", { name: "코멘트 추가" }));
+    expect(
+      screen.getByRole("article", { name: "L10-L14 코멘트" })
+    ).toHaveTextContent("쓰던 본문");
+  });
+
+  it("범위를 바꾸는 사이에도 작성 중인 코멘트가 있다는 안내가 이어지고, 취소하면 다음 입력창에 본문이 남지 않는다", async () => {
+    await startRoom();
+    fireEvent.change(screen.getByRole("textbox", { name: "전체 총평" }), {
+      target: { value: "총평입니다." }
+    });
+    pressLine(10);
+    typeComment("L10", "쓰던 본문");
+    pressLine(20);
+
+    fireEvent.click(screen.getByRole("button", { name: "리뷰 제출" }));
+    expect(
+      await screen.findByText("작성 중인 코멘트가 있어요")
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "입력창으로 돌아가기" })
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "취소" }));
+    pressLine(30);
+    expect(screen.getByRole("textbox", { name: "L30 코멘트" })).toHaveValue("");
+  });
+
+  it("코멘트를 고치다가 다른 줄을 누르면 고치던 본문은 새 코멘트로 옮겨지지 않고 원래 코멘트가 남는다", async () => {
+    await startRoom();
+    pressLine(28);
+    writeComment("L28", "get() 예외를 처리해 주세요.");
+    fireEvent.click(screen.getByRole("button", { name: "L28 코멘트 수정" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "L28 코멘트" }), {
+      target: { value: "고치던 본문" }
+    });
+
+    pressLine(40);
+
+    expect(screen.getByRole("textbox", { name: "L40 코멘트" })).toHaveValue("");
+    expect(
+      screen.getByRole("article", { name: "L28 코멘트" })
+    ).toHaveTextContent("get() 예외를 처리해 주세요.");
   });
 
   it("작성 중인 내용이 있으면 새로고침할 때 확인창을 띄우고, 비어 있으면 띄우지 않는다", async () => {

@@ -33,7 +33,10 @@ export interface CodeReviewViewerProps {
   onUpdateComment: (id: number, body: string) => void;
   // eslint-disable-next-line no-unused-vars
   onDeleteComment: (id: number) => void;
-  /** 열려 있는 입력창에 아직 추가하지 않은 본문이 있는지 알린다. 부모가 제출을 막을 때 쓴다 */
+  /**
+   * 열려 있는 입력창에 아직 추가하지 않은 본문이 있는지 알린다. 부모가 제출을 막을 때 쓴다.
+   * 새 코멘트는 본문이 비어 있지 않으면, 수정은 본문이 비어 있지 않고 원래 본문과 다르면 true 이다.
+   */
   // eslint-disable-next-line no-unused-vars
   onUnsavedCommentChange?: (hasUnsavedComment: boolean) => void;
 }
@@ -85,8 +88,24 @@ export function CodeReviewViewer({
     if (readOnly) dispatch({ type: "cancel" });
   }, [readOnly]);
   const range = getSelectedRange(selection);
+  // 입력창에 쓴 본문은 상태가 갖는다. 범위를 바꾸면 입력창이 다른 줄 아래에서 다시 그려져도 본문이 이어진다
+  const composerBody = selection.status === "idle" ? "" : selection.body;
+  const savedBody =
+    selection.status === "editing"
+      ? (comments.find(({ id }) => id === selection.commentId)?.body ?? "")
+      : "";
+  const hasUnsavedComment =
+    composerBody.trim() !== "" && composerBody.trim() !== savedBody;
   const commentsByEndLine = useMemo(() => groupByEndLine(comments), [comments]);
   const isDragging = selection.status === "dragging";
+
+  useEffect(() => {
+    onUnsavedCommentChange?.(hasUnsavedComment);
+  }, [hasUnsavedComment, onUnsavedCommentChange]);
+  useEffect(
+    () => () => onUnsavedCommentChange?.(false),
+    [onUnsavedCommentChange]
+  );
 
   // 뷰어 안(입력창 포함)에서 누른 Esc 만 입력창을 닫는다. 제출 확인 모달처럼 다른 곳의 Esc 가 쓰던 본문을 지우면 안 된다
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
@@ -139,7 +158,8 @@ export function CodeReviewViewer({
                 <CommentComposer
                   key={comment.id}
                   range={comment}
-                  initialBody={comment.body}
+                  body={composerBody}
+                  onBodyChange={(body) => dispatch({ type: "change", body })}
                   submitLabel="수정 완료"
                   maxLength={maxCommentLength}
                   onSubmit={(body) => {
@@ -147,7 +167,6 @@ export function CodeReviewViewer({
                     dispatch({ type: "cancel" });
                   }}
                   onCancel={() => dispatch({ type: "cancel" })}
-                  onDirtyChange={onUnsavedCommentChange}
                 />
               ) : (
                 <ReviewCommentItem
@@ -155,7 +174,11 @@ export function CodeReviewViewer({
                   comment={comment}
                   readOnly={readOnly}
                   onEdit={() =>
-                    dispatch({ type: "edit", commentId: comment.id })
+                    dispatch({
+                      type: "edit",
+                      commentId: comment.id,
+                      body: comment.body
+                    })
                   }
                   onDelete={() => onDeleteComment(comment.id)}
                 />
@@ -164,6 +187,8 @@ export function CodeReviewViewer({
             {composingRange && (
               <CommentComposer
                 range={composingRange}
+                body={composerBody}
+                onBodyChange={(body) => dispatch({ type: "change", body })}
                 submitLabel="코멘트 추가"
                 maxLength={maxCommentLength}
                 onSubmit={(body) => {
@@ -171,7 +196,6 @@ export function CodeReviewViewer({
                   dispatch({ type: "cancel" });
                 }}
                 onCancel={() => dispatch({ type: "cancel" })}
-                onDirtyChange={onUnsavedCommentChange}
               />
             )}
           </div>
