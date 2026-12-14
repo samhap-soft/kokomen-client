@@ -249,11 +249,11 @@ type FixedKindProfile = {
   isAvailable: boolean;
   Intro: () => JSX.Element;
   estimatedMinutes: number;
-  /** 설정 칸의 "사용 토큰" 값 */
+  /** 설정 칸의 "사용 토큰" 항목에 보여주는 값이다 */
   tokenSummary: string;
   maxTokenCount: number;
   modalDescription: string;
-  /** 시작 모달의 주의사항 목록 */
+  /** 시작 모달의 주의사항에 나열하는 문구이다 */
   cautions: string[];
 };
 
