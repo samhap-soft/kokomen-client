@@ -317,3 +317,55 @@ describe("면접 메인의 시스템 설계 면접", () => {
     );
   });
 });
+
+describe("면접 메인의 코드 리뷰와 시스템 설계 면접 생성 실패 안내", () => {
+  const FALLBACK_DESCRIPTION = "잠시 후 다시 시도해주세요.";
+  const KINDS = [
+    {
+      tab: "코드 리뷰",
+      path: "/interviews/code-review",
+      openButton: "코드 리뷰 면접 시작하기",
+      confirmButton: "시작하기(토큰 최대 4개)"
+    },
+    {
+      tab: "시스템 설계",
+      path: "/interviews/system-design",
+      openButton: "시스템 설계 면접 시작하기",
+      confirmButton: "시작하기(토큰 최대 11개)"
+    }
+  ];
+  const FAILURES = [
+    {
+      name: "서버가 message 를 주면 그대로 보여준다",
+      respond: () =>
+        HttpResponse.json({ message: "토큰이 부족합니다." }, { status: 400 }),
+      description: "토큰이 부족합니다."
+    },
+    {
+      name: "message 가 없는 오류 응답이면 기본 문구를 보여준다",
+      respond: () => HttpResponse.json({}, { status: 500 }),
+      description: FALLBACK_DESCRIPTION
+    },
+    {
+      name: "네트워크 오류로 응답이 없으면 기본 문구를 보여준다",
+      respond: () => HttpResponse.error(),
+      description: FALLBACK_DESCRIPTION
+    }
+  ];
+
+  describe.each(KINDS)("$tab", ({ tab, path, openButton, confirmButton }) => {
+    it.each(FAILURES)("$name", async ({ respond, description }) => {
+      server.use(http.post(`${API_BASE_URL}${path}`, respond));
+      renderMainPage();
+      selectKind(tab);
+      fireEvent.click(screen.getByRole("button", { name: openButton }));
+      fireEvent.click(
+        await screen.findByRole("button", { name: confirmButton })
+      );
+
+      expect(await screen.findByText("면접 생성 실패")).toBeInTheDocument();
+      expect(screen.getByText(description)).toBeInTheDocument();
+      expect(mockPush).not.toHaveBeenCalled();
+    });
+  });
+});

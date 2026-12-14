@@ -25,6 +25,13 @@ type CreateCustomInterviewVariables = {
 const buildRoomSearch = (params: Record<string, string>): string =>
   new URLSearchParams(params).toString();
 
+const CREATE_FAILURE_FALLBACK_MESSAGE = "잠시 후 다시 시도해주세요.";
+
+/** 서버가 message 를 주지 않거나 응답 자체가 없으면 기본 문구를 쓴다 */
+const getCreateFailureDescription = (error: unknown): string =>
+  (isAxiosError(error) ? error.response?.data?.message : undefined) ||
+  CREATE_FAILURE_FALLBACK_MESSAGE;
+
 const useInterviewCreateMutation = ({
   onMutate
 }: {
@@ -155,9 +162,7 @@ const useInterviewCreateMutation = ({
       }
       errorToast({
         title: "면접 생성 실패",
-        description: isAxiosError(error)
-          ? error.response?.data?.message
-          : "잠시 후 다시 시도해주세요."
+        description: getCreateFailureDescription(error)
       });
     }
   });
@@ -179,9 +184,7 @@ const useInterviewCreateMutation = ({
       }
       errorToast({
         title: "면접 생성 실패",
-        description: isAxiosError(error)
-          ? error.response?.data?.message
-          : "잠시 후 다시 시도해주세요."
+        description: getCreateFailureDescription(error)
       });
     }
   });
