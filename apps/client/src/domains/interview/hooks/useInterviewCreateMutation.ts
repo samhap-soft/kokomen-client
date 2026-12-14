@@ -4,6 +4,8 @@ import { isAxiosError } from "axios";
 import { startNewInterview } from "../api";
 import { captureFormSubmitEvent } from "@/utils/analytics";
 import { createCustomInterview } from "@/domains/interview/api/questions";
+import { startCodeReviewInterview } from "@/domains/codeReview/api";
+import { getCodeReviewRoomPath } from "@/domains/codeReview/constants";
 import { startSystemDesignInterview } from "@/domains/systemDesign/api";
 import useExtendedRouter from "@/hooks/useExtendedRouter";
 import {
@@ -159,10 +161,35 @@ const useInterviewCreateMutation = ({
       });
     }
   });
+  const createCodeReviewInterviewMutation = useMutation({
+    mutationFn: () => startCodeReviewInterview(),
+    onMutate: () => {
+      captureFormSubmitEvent({
+        name: "startNewInterview",
+        properties: { interviewType: "CODE_REVIEW" }
+      });
+    },
+    onSuccess: (data) => {
+      router.push(getCodeReviewRoomPath(data.interview_id));
+    },
+    onError: (error) => {
+      if (isAxiosError(error) && error.response?.status === 401) {
+        router.navigateToLogin();
+        return;
+      }
+      errorToast({
+        title: "면접 생성 실패",
+        description: isAxiosError(error)
+          ? error.response?.data?.message
+          : "잠시 후 다시 시도해주세요."
+      });
+    }
+  });
   return {
     createRandomInterviewMutation,
     createCustomInterviewMutation,
-    createSystemDesignInterviewMutation
+    createSystemDesignInterviewMutation,
+    createCodeReviewInterviewMutation
   };
 };
 
