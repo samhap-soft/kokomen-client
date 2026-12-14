@@ -98,17 +98,18 @@ API 명세는 dev 백엔드 문서(https://api-dev.kokomen.kr/docs/index.html) 5
 ## codeReview (코드 리뷰 면접)
 
 PR 을 리뷰하듯 코드의 줄마다 코멘트를 달고(리뷰 1개), 면접관의 꼬리질문 3개에 답한다. TEXT 전용.
-백엔드가 아직 없어서 API 는 초안이고, `yarn dev:mock` 의 MSW 목만 응답한다. 리뷰 작성 화면(코드 뷰어 · 코멘트 · 총평 제출 · 평가 대기 · 첫 꼬리질문 표시)까지 있고, 꼬리질문에 답하는 입력과 리포트 화면은 아직 없다.
+백엔드가 아직 없어서 API 는 초안이고, `yarn dev:mock` 의 MSW 목만 응답한다. 리뷰 작성(코드 뷰어 · 코멘트 · 총평 제출 · 평가 대기), 꼬리질문 답변, 완료 화면까지 있고 리포트 화면(`/interviews/{id}/code-review-report`)은 아직 없다.
 
 | 파일 | 역할 |
 |------|------|
 | `api/index.ts` | API(`/interviews/code-review/...`). 리뷰와 꼬리질문 답변은 202 로 받고 1초마다 폴링한다(리뷰와 1~2번째 답변은 30번, 마지막 답변은 90번). 타입은 `@kokomen/types` 의 `interviews/codeReview.ts` |
 | `utils/splitCodeLines.ts` | 줄 번호 기준(`code.split("\n")`, 1부터). 코드 뷰어와 목의 줄 범위 검증이 같은 함수를 쓴다 |
-| `constants.ts` | 최대 질문 수 · 토큰 수 · 입력 상한 · 노출 여부(`IS_CODE_REVIEW_AVAILABLE`, 목을 켠 개발 서버에서만 true) |
+| `constants.ts` | 최대 질문 수 · 토큰 수 · 입력 상한 · 노출 여부(`IS_CODE_REVIEW_AVAILABLE`, 목을 켠 개발 서버에서만 true) · 리포트 경로(`getCodeReviewReportPath`, 경로를 적는 곳은 여기뿐이다) |
 | `components/codeReviewRoom.tsx` | 면접실(stage 배치). 페이지에서 dynamic import 해서 기본 면접에 싣지 않는다 |
 | `components/reviewSubmitModal.tsx` | 제출 확인 모달(제출한 뒤에는 코멘트와 총평을 고칠 수 없다) |
-| `hooks/useCodeReviewInterview.ts` | 면접 조회 + 리뷰 제출 · 평가 대기 mutation, 면접실이 보여 줄 단계(`getReviewPhase`) |
+| `hooks/useCodeReviewInterview.ts` | 면접 조회 + 리뷰 평가 mutation(`evaluateMutation`) + 꼬리질문 답변 mutation(`answerMutation`), 면접실이 보여 줄 단계(`getReviewPhase`) |
 | `hooks/useReviewDraft.ts` | 제출 전 코멘트 · 총평 상태와 초안 저장(아래 참고) |
+| `hooks/useFollowUpDraft.ts` | 꼬리질문 답변 입력과 초안 저장(진행 키가 질문 ID, 아래 참고) |
 
 - 면접 조회(`CodeReviewInterview`)는 단계별 유니온이다. 리뷰 작성 중(또는 평가 중, `stage=REVIEW`), 꼬리질문 중, 끝남 세 가지이고, 꼬리질문 중에는 `review` 와 `cur_question` 이 항상 있다.
 - 평가 중에 새로고침하면 면접 조회의 `cur_answer_proceed_state`(`NONE | LLM_PENDING | LLM_FAILED`, 시스템 설계와 같은 값)가 `LLM_PENDING` 이다. 리뷰 평가 중(`stage=REVIEW`, `review` 는 제출본)이면 `pollCodeReviewResult` 로, 꼬리질문 중이면 같은 `cur_question_id` 로 `pollCodeReviewAnswer` 를 다시 시작한다. 끝난 면접에는 이 키가 없다.
@@ -129,10 +130,24 @@ PR 을 리뷰하듯 코드의 줄마다 코멘트를 달고(리뷰 1개), 면접
 - 코멘트는 끝 줄 아래에 모아 보여 준다(시작 줄이 빠른 순). 같은 범위에 여러 개를 달 수 있고 범위가 겹쳐도 된다. 범위는 `L23` 또는 `L49-L53` 으로 적고, 본문은 마크다운이다.
 - 제출 전 상태(코멘트 · 총평)는 `useReviewDraft` 가 갖고, 제출한 뒤에는 서버가 준 `review` 를 읽기 전용으로 보여 준다. 코멘트 상한(30개)을 채우면 줄 번호를 눌러도 입력창이 열리지 않는다.
 - 초안은 면접 ID 별로 localStorage(`kokomen:interview-draft:{interviewId}`, 진행 키 `REVIEW`)에 `useAnswerDraft` 로 저장한다. 서버에 제출한 리뷰가 있으면 진행 키가 `REVIEW` 인 초안만 지운다(같은 키 공간에 둘 꼬리질문 답변 초안은 남긴다). 코멘트와 총평을 모두 비우면 저장한 초안도 지운다. 열린 입력창에 쓴 본문은 코멘트로 추가하기 전까지 초안과 제출에 들어가지 않아서, 있으면 제출 확인 모달이 "작성 중인 코멘트가 있어요"를 알리고 제출을 막으며, 작성 중인 내용이 있으면 `useInterviewDraftGuard` 로 새로고침 확인창을 띄운다.
-- 면접실이 보여 주는 단계(`getReviewPhase`)는 면접 조회와 이 화면의 평가 요청 상태를 합쳐 정한다: 작성 중(`WRITING`) · 평가 중(`EVALUATING`) · 대기 초과(`STALLED`, "결과 다시 확인하기") · 평가 실패(`FAILED`, "다시 제출하기") · 꼬리질문(`FOLLOW_UP`) · 끝(`FINISHED`).
+- 면접실이 보여 주는 단계(`getReviewPhase`)는 면접 조회와 이 화면의 평가 요청 상태를 합쳐 정한다: 작성 중(`WRITING`) · 평가 중(`EVALUATING`) · 대기 초과(`STALLED`, "결과 다시 확인하기") · 평가 실패(`FAILED`, "다시 제출하기") · 꼬리질문 단계(`ANSWERING` · `ANSWER_EVALUATING` · `ANSWER_STALLED` · `ANSWER_FAILED`) · 끝(`FINISHED`). 꼬리질문 단계는 아래 "꼬리질문 화면"에 적는다.
 - 평가가 끝나면 응답을 캐시에 끼우지 않고 면접을 다시 조회한다. 새로고침했을 때 면접 조회의 `cur_answer_proceed_state` 가 `LLM_PENDING` 이면 입장한 뒤에 같은 리뷰의 폴링을 한 번 이어 가고, `LLM_FAILED` 면 같은 리뷰를 다시 제출하게 한다. 등급은 이 화면에서 평가를 기다렸을 때만 알 수 있다(면접 조회에는 없다).
 - 오류는 응답의 `{ message }`(또는 `CodeReviewEvaluationError.message`)를 그대로 보여 준다. 제출이 400 · 409 로 거절되면 작성 화면에 문구를 띄우고 입력은 그대로 둔다. 평가에 실패한 리뷰를 다시 제출하는 요청이 실패해도 그 오류 문구를 보여 준다. 평가를 기다리다 재조회가 실패해도 이미 받은 면접이 있으면 면접실을 유지한다.
 - md 미만에서는 코드 뷰어를 숨기고 안내 문구만 보여 준다(총평은 쓸 수 있다).
+
+### 꼬리질문 화면
+
+리뷰 평가가 끝나면 코드 뷰어와 코멘트는 읽기 전용으로 남고, 오른쪽 패널이 `FollowUpPanel`(`@kokomen/ui/codeReview`)로 바뀐다. 순서는 등급 배지(리뷰 등급, 첫 답변 뒤에는 직전 답변 등급), 현재 질문, 답변 입력, 지금까지의 질문과 답변이다. 지금까지의 질문과 답변에는 제출한 리뷰(코멘트 개수와 총평)가 접힌 상태로 들어 있다.
+
+- 단계(`getReviewPhase`)는 하나의 유니온이다. 리뷰 단계는 `WRITING | EVALUATING | STALLED | FAILED`, 꼬리질문 단계는 `ANSWERING{question, error?} | ANSWER_EVALUATING | ANSWER_STALLED{message} | ANSWER_FAILED{message}`, 마지막은 `FINISHED` 이다. 리뷰 평가와 답변 평가는 mutation 을 따로 둬서 한쪽 오류가 다른 쪽 화면에 나오지 않는다.
+- 질문 번호는 `cur_question_count` 에 답변을 제출하기 전이면(`cur_answer_proceed_state=NONE`) 1을 더한 값이고, 이 번호가 최대 질문 수 이상이면 마지막 질문이다. 리뷰가 1번이라 헤더(`질문 n / 4`)는 첫 꼬리질문부터 2이다. 질문 ID 는 1, 2, 3 이라고 가정하지 않고 서버가 준 `cur_question_id` 를 그대로 쓴다.
+- 답변은 202 로 받고 폴링한다. 마지막 질문은 폴링을 더 오래 한다(API 표 참고). 평가 중에는 입력과 제출을 막고 "면접관이 답변을 읽고 있어요"를 보여 준다. 평가가 끝나면 면접을 다시 조회해서 다음 질문이나 `FINISHED` 로 넘어간다.
+- 새로고침했을 때 `cur_answer_proceed_state` 가 `LLM_PENDING` 이면 입장한 뒤에(입장 전에는 요청하지 않는다) 같은 `cur_question_id` 로 폴링을 이어 가고, 질문마다 한 번만 시작한다. `LLM_FAILED` 면 "같은 답변을 다시 제출해 주세요"와 함께 입력을 열어 둔다. 폴링 요청의 오류(대기 초과 등)는 `ANSWER_STALLED`, 평가 실패는 `ANSWER_FAILED` 이다.
+- 제출이 400 · 409 로 거절되면 응답의 `message` 를 입력창 위에 그대로 보여 주고 입력은 그대로 둔다. 이미 `ANSWERING` 인 화면에서는 이전 폴링이 남긴 오류(예: 대기 초과)를 보여 주지 않는다.
+- 평가 상태 안내(평가 중 · 실패 · 오류)는 입력창 위에 둔다. 낮은 화면에서 입력창 아래로 밀려나 안 보이는 일을 막기 위해서다.
+- 답변 초안은 `useFollowUpDraft` 가 `useAnswerDraft` 로 저장한다. 키는 리뷰 초안과 같은 `kokomen:interview-draft:{interviewId}` 이고 진행 키는 질문 ID 이다. 다른 질문의 초안은 불러오지 않는다. 초안은 제출이 받아들여질 때가 아니라 평가가 성공했을 때 해당 진행 키만 지운다(평가가 실패한 뒤 새로고침해도 같은 답변을 다시 제출할 수 있어야 해서이다). `FINISHED` 가 되면 이 면접의 초안을 모두 지운다. 리뷰 초안 정리(`REVIEW` 키만 지움)는 답변 초안을 지우지 않는다.
+- `FINISHED` 에서는 "수고했어요"와 "질문 N개를 모두 마쳤어요"를 보여 주고, "리포트 보기"가 `getCodeReviewReportPath(id)` 로 `router.replace` 한다(`InterviewFinishModal` 과 같은 방식이어서 뒤로 가기로 끝난 면접실에 돌아오지 않는다). 이미 끝난 면접을 다시 열면 입장 없이 이 화면을 보여 준다.
+- 면접 중에 새로고침이나 이탈을 하면 확인창이 뜨는 조건(`useInterviewDraftGuard`)에 답변 입력도 포함한다.
 
 ---
 
