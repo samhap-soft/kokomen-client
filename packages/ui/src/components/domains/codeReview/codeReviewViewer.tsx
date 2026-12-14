@@ -26,6 +26,8 @@ export interface CodeReviewViewerProps {
   /** 줄 번호는 1부터이고 배열 순서와 같다 */
   lines: string[];
   comments: ViewerComment[];
+  /** 리포트에서 지원자가 놓친 핵심 포인트의 줄 범위이다. 해당 줄을 배경색으로 강조한다 */
+  missedRanges?: LineRange[];
   /** true 이면 줄 선택과 코멘트 추가 · 수정 · 삭제를 막고 코드와 코멘트만 보여 준다 */
   readOnly?: boolean;
   /** false 이면(코멘트 수 상한) 줄 번호를 눌러도 새 코멘트 입력창이 열리지 않는다 */
@@ -62,6 +64,17 @@ const groupByEndLine = (
   return groups;
 };
 
+/** 고른 줄(파랑)이 놓친 줄(붉은색)보다 우선하고, 둘 다 아니면 추가된 줄(초록)이다 */
+const rowClassName = (isSelected: boolean, isMissed: boolean): string => {
+  if (isSelected) return "bg-primary-bg-light";
+  return isMissed ? "bg-warning-bg" : "bg-success-bg";
+};
+
+const gutterClassName = (isSelected: boolean, isMissed: boolean): string => {
+  if (isSelected) return "bg-primary-bg-light-hover";
+  return isMissed ? "bg-warning-bg-hover" : "bg-success-bg-hover";
+};
+
 /**
  * GitHub 의 Files changed 처럼 새 파일 하나를 줄마다 한 행인 표로 그린다(모든 줄이 추가된 줄이다).
  * 줄 번호를 누르면 한 줄, Shift+클릭이나 드래그면 여러 줄을 골라 끝 줄 아래에 코멘트 입력창을 연다.
@@ -73,6 +86,7 @@ export function CodeReviewViewer({
   fileName,
   lines,
   comments,
+  missedRanges = [],
   readOnly = false,
   canAddComment = true,
   maxCommentLength,
@@ -275,6 +289,10 @@ export function CodeReviewViewer({
               range !== null &&
               line >= range.start_line &&
               line <= range.end_line;
+            const isMissed = missedRanges.some(
+              ({ start_line, end_line }) =>
+                line >= start_line && line <= end_line
+            );
             return (
               <Fragment key={line}>
                 <tr
@@ -282,20 +300,21 @@ export function CodeReviewViewer({
                   data-selected={isSelected || undefined}
                   onMouseEnter={() => handleRowEnter(line)}
                   onMouseMove={() => handleRowMove(line)}
-                  className={
-                    isSelected ? "bg-primary-bg-light" : "bg-success-bg"
-                  }
+                  className={rowClassName(isSelected, isMissed)}
                 >
                   <td
                     className={cn(
                       "border-r border-border px-2 text-right align-top tabular-nums select-none",
-                      isSelected
-                        ? "bg-primary-bg-light-hover"
-                        : "bg-success-bg-hover"
+                      gutterClassName(isSelected, isMissed)
                     )}
                   >
                     {readOnly ? (
-                      <span className="text-text-secondary">{line}</span>
+                      <span className="text-text-secondary">
+                        {line}
+                        {isMissed && (
+                          <span className="sr-only"> (놓친 핵심 포인트)</span>
+                        )}
+                      </span>
                     ) : (
                       <button
                         type="button"
@@ -310,7 +329,12 @@ export function CodeReviewViewer({
                       </button>
                     )}
                   </td>
-                  <td className="text-center text-success-text select-none">
+                  <td
+                    className={cn(
+                      "text-center select-none",
+                      isMissed ? "text-warning-text" : "text-success-text"
+                    )}
+                  >
                     +
                   </td>
                   <td className="pr-4 break-words whitespace-pre-wrap text-text-primary">

@@ -1,6 +1,8 @@
+import type { CommentEvaluation } from "@kokomen/types";
 import { JSX, useState } from "react";
 import { Badge } from "../../badge";
 import { Button } from "../../button";
+import { CommentVerdictBadge } from "./commentVerdictBadge";
 import { formatLineRange } from "./lineSelection";
 import { ReviewMarkdown } from "./reviewMarkdown";
 
@@ -10,7 +12,27 @@ export interface ViewerComment {
   start_line: number;
   end_line: number;
   body: string;
+  /** 리포트에서만 있다. 있으면 판정 배지와 이유를 코멘트 아래에 붙인다 */
+  evaluation?: Pick<CommentEvaluation, "verdict" | "reason">;
 }
+
+const getCommentElementId = (id: number): string => `review-comment-${id}`;
+
+/**
+ * 같은 화면의 코멘트로 스크롤하고 키보드 초점도 옮긴다.
+ * 리포트의 핵심 포인트 목록에서 "찾은 코멘트"로 이동할 때 쓴다.
+ */
+export const scrollToReviewComment = (id: number): void => {
+  const element = document.getElementById(getCommentElementId(id));
+  if (!element) return;
+  const prefersReducedMotion =
+    window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+  element.scrollIntoView({
+    behavior: prefersReducedMotion ? "auto" : "smooth",
+    block: "center"
+  });
+  element.focus({ preventScroll: true });
+};
 
 export interface ReviewCommentItemProps {
   comment: ViewerComment;
@@ -32,13 +54,20 @@ export function ReviewCommentItem({
 
   return (
     <article
+      id={getCommentElementId(comment.id)}
+      tabIndex={-1}
       aria-label={`${label} 코멘트`}
-      className="flex flex-col gap-2 rounded-xl border border-border bg-bg-base p-3"
+      className="flex flex-col gap-2 rounded-xl border border-border bg-bg-base p-3 focus-visible:outline-2 focus-visible:outline-primary"
     >
       <div className="flex items-center justify-between gap-2">
-        <Badge type="neutral" appearance="weak" className="font-mono">
-          {label}
-        </Badge>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge type="neutral" appearance="weak" className="font-mono">
+            {label}
+          </Badge>
+          {comment.evaluation && (
+            <CommentVerdictBadge verdict={comment.evaluation.verdict} />
+          )}
+        </div>
         {!readOnly && (
           <div className="flex items-center gap-1.5">
             {isConfirmingDelete ? (
@@ -87,6 +116,11 @@ export function ReviewCommentItem({
         )}
       </div>
       <ReviewMarkdown content={comment.body} />
+      {comment.evaluation && (
+        <p className="rounded-lg bg-bg-layout px-3 py-2 text-sm text-text-secondary">
+          {comment.evaluation.reason}
+        </p>
+      )}
     </article>
   );
 }

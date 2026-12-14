@@ -4,6 +4,8 @@ export { CodeReviewWorkspace } from "./codeReviewWorkspace";
 export type { CodeReviewWorkspaceProps } from "./codeReviewWorkspace";
 export { CommentComposer } from "./commentComposer";
 export type { CommentComposerProps } from "./commentComposer";
+export { CommentVerdictBadge } from "./commentVerdictBadge";
+export type { CommentVerdictBadgeProps } from "./commentVerdictBadge";
 export {
   formatLineRange,
   getSelectedRange,
@@ -19,7 +21,7 @@ export type {
 } from "./followUpPanel";
 export { PullRequestHeader } from "./pullRequestHeader";
 export type { PullRequestHeaderProps } from "./pullRequestHeader";
-export { ReviewCommentItem } from "./reviewCommentItem";
+export { ReviewCommentItem, scrollToReviewComment } from "./reviewCommentItem";
 export type {
   ReviewCommentItemProps,
   ViewerComment
