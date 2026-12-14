@@ -95,6 +95,16 @@ export type CodeReviewPhase =
 
 type EvaluationState = { isPending: boolean; error: unknown };
 
+/**
+ * 답변 요청 상태는 가장 최근 요청의 것이라서, 어느 질문을 제출한 요청인지(variables)도 함께 받는다.
+ * 질문이 넘어간 뒤에도 지난 질문의 요청이 남기고 간 대기와 오류가 있기 때문이다.
+ */
+type AnswerEvaluationState = EvaluationState & {
+  variables?: { questionId: number };
+};
+
+const NO_EVALUATION: EvaluationState = { isPending: false, error: null };
+
 const getReviewStagePhase = (
   interview: CodeReviewInterviewReviewing,
   evaluation: EvaluationState
@@ -146,9 +156,12 @@ const toFollowUpQuestion = (
 
 const getFollowUpPhase = (
   interview: CodeReviewInterviewFollowUp,
-  evaluation: EvaluationState
+  request: AnswerEvaluationState
 ): CodeReviewPhase => {
   const question = toFollowUpQuestion(interview);
+  // 지금 질문의 요청이 아니면 그 대기와 오류는 지금 질문에 보여 주지 않는다
+  const evaluation =
+    request.variables?.questionId === question.id ? request : NO_EVALUATION;
   if (evaluation.isPending) return { name: "ANSWER_EVALUATING", question };
   const evaluationError =
     evaluation.error instanceof CodeReviewEvaluationError
@@ -188,7 +201,7 @@ const getFollowUpPhase = (
 /** 리뷰와 꼬리질문 답변은 같은 시각에 하나만 평가하므로, 평가 요청 상태도 각각 하나씩 받는다 */
 export const getReviewPhase = (
   interview: CodeReviewInterview,
-  evaluations: { review: EvaluationState; answer: EvaluationState }
+  evaluations: { review: EvaluationState; answer: AnswerEvaluationState }
 ): CodeReviewPhase => {
   if (interview.interview_state === "FINISHED") return { name: "FINISHED" };
   if (interview.stage === "FOLLOW_UP") {
@@ -327,11 +340,19 @@ export function useCodeReviewInterview(
   const pendingQuestionId = pendingQuestion?.id ?? null;
   const isPendingQuestionLast = pendingQuestion?.isLast ?? false;
   const resumedQuestionIdRef = useRef<number | null>(null);
-  const { mutate: answer, status: answerStatus } = answerMutation;
+  const {
+    mutate: answer,
+    status: answerStatus,
+    variables: answerVariables
+  } = answerMutation;
+  const answeredQuestionId = answerVariables?.questionId ?? null;
   useEffect(() => {
-    // 지난 질문의 결과를 받은 직후(success)에는 새 질문을 이어 기다릴 수 있다. 대기 초과 · 실패(error)는 사용자가 다시 확인할 때까지 기다린다
+    // 지난 질문의 결과를 받은 직후(success)에는 새 질문을 이어 기다릴 수 있다. 이 질문의 대기 초과 · 실패(error)는 사용자가 다시 확인할 때까지 기다린다
     if (!isJoined || pendingQuestionId === null) return;
-    if (answerStatus === "pending" || answerStatus === "error") return;
+    if (answerStatus === "pending") return;
+    if (answerStatus === "error" && answeredQuestionId === pendingQuestionId) {
+      return;
+    }
     if (resumedQuestionIdRef.current === pendingQuestionId) return;
     resumedQuestionIdRef.current = pendingQuestionId;
     answer({
@@ -344,6 +365,7 @@ export function useCodeReviewInterview(
     pendingQuestionId,
     isPendingQuestionLast,
     answerStatus,
+    answeredQuestionId,
     answer
   ]);
 

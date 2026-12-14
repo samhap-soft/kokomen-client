@@ -1129,9 +1129,18 @@ const followUpInterview = (
 
 describe("getReviewPhase 의 꼬리질문 단계", () => {
   const idle = { isPending: false, error: null };
+  /** 답변 요청 상태는 가장 최근 요청의 것이라서, 어느 질문의 요청인지(variables)도 함께 받는다 */
+  const forQuestion = (
+    questionId: number,
+    state: { isPending: boolean; error: unknown }
+  ) => ({ ...state, variables: { questionId } });
   const phaseOf = (
     interview: CodeReviewInterview,
-    answer: { isPending: boolean; error: unknown } = idle,
+    answer: {
+      isPending: boolean;
+      error: unknown;
+      variables?: { questionId: number };
+    } = idle,
     review: { isPending: boolean; error: unknown } = idle
   ) => getReviewPhase(interview, { review, answer });
 
@@ -1163,7 +1172,10 @@ describe("getReviewPhase 의 꼬리질문 단계", () => {
   it("답할 수 있는 상태에서는 지난 질문의 대기 초과 오류를 보여 주지 않고, 제출이 거절된 이유는 보여 준다", () => {
     const timeout = new CodeReviewEvaluationError("TIMEOUT", "ANSWER");
     expect(
-      phaseOf(followUpInterview(), { isPending: false, error: timeout })
+      phaseOf(
+        followUpInterview(),
+        forQuestion(1, { isPending: false, error: timeout })
+      )
     ).toEqual(expect.objectContaining({ name: "ANSWERING", error: undefined }));
 
     const conflict = Object.assign(new Error("conflict"), {
@@ -1171,7 +1183,10 @@ describe("getReviewPhase 의 꼬리질문 단계", () => {
       response: { data: { message: "지금 질문이 아니에요." } }
     });
     expect(
-      phaseOf(followUpInterview(), { isPending: false, error: conflict })
+      phaseOf(
+        followUpInterview(),
+        forQuestion(1, { isPending: false, error: conflict })
+      )
     ).toMatchObject({ name: "ANSWERING", error: "지금 질문이 아니에요." });
   });
 
@@ -1197,11 +1212,81 @@ describe("getReviewPhase 의 꼬리질문 단계", () => {
 
   it("서버가 평가 중인데 결과를 기다리지 못했다면 다시 확인하게 한다", () => {
     expect(
-      phaseOf(followUpInterview({ cur_answer_proceed_state: "LLM_PENDING" }), {
-        isPending: false,
-        error: new CodeReviewEvaluationError("TIMEOUT", "ANSWER")
-      })
+      phaseOf(
+        followUpInterview({ cur_answer_proceed_state: "LLM_PENDING" }),
+        forQuestion(1, {
+          isPending: false,
+          error: new CodeReviewEvaluationError("TIMEOUT", "ANSWER")
+        })
+      )
     ).toMatchObject({ name: "ANSWER_STALLED" });
+  });
+
+  describe("다른 질문의 제출에서 남은 요청 상태", () => {
+    /** 질문 1의 제출이 남긴 상태이고, 서버는 이미 질문 2를 열었다 */
+    const fromQuestion1 = (state: { isPending: boolean; error: unknown }) =>
+      forQuestion(1, state);
+    const question2 = (overrides: Partial<CodeReviewInterviewFollowUp> = {}) =>
+      followUpInterview({
+        cur_question_id: 2,
+        cur_question_count: 2,
+        ...overrides
+      });
+
+    it.each([
+      ["평가 실패", new CodeReviewEvaluationError("FAILED", "ANSWER")],
+      ["대기 초과", new CodeReviewEvaluationError("TIMEOUT", "ANSWER")],
+      ["네트워크 오류", new Error("Network Error")]
+    ])(
+      "질문 1의 %s 는 답할 차례인 질문 2에 보여 주지 않는다",
+      (_name, error) => {
+        expect(
+          phaseOf(question2(), fromQuestion1({ isPending: false, error }))
+        ).toEqual(
+          expect.objectContaining({
+            name: "ANSWERING",
+            question: expect.objectContaining({ id: 2 }),
+            error: undefined
+          })
+        );
+      }
+    );
+
+    it("질문 1의 제출을 기다리는 중이라는 상태는 질문 2의 평가 중으로 보지 않는다", () => {
+      expect(
+        phaseOf(question2(), fromQuestion1({ isPending: true, error: null }))
+      ).toMatchObject({ name: "ANSWERING" });
+    });
+
+    it("서버가 질문 2의 답변을 평가 중이라고 하면 질문 1의 오류와 상관없이 평가 중이다", () => {
+      expect(
+        phaseOf(
+          question2({
+            cur_question_count: 3,
+            cur_answer_proceed_state: "LLM_PENDING"
+          }),
+          fromQuestion1({
+            isPending: false,
+            error: new CodeReviewEvaluationError("TIMEOUT", "ANSWER")
+          })
+        )
+      ).toMatchObject({ name: "ANSWER_EVALUATING" });
+    });
+
+    it("서버가 질문 2의 평가 실패를 알리면 질문 1의 오류 문구 대신 평가 실패 안내를 보여 준다", () => {
+      expect(
+        phaseOf(
+          question2({
+            cur_question_count: 3,
+            cur_answer_proceed_state: "LLM_FAILED"
+          }),
+          fromQuestion1({ isPending: false, error: new Error("Network Error") })
+        )
+      ).toMatchObject({
+        name: "ANSWER_FAILED",
+        message: "평가에 실패했어요. 같은 답변을 다시 제출해 주세요."
+      });
+    });
   });
 });
 
@@ -1660,5 +1745,142 @@ describe("코드 리뷰 면접실의 꼬리질문", () => {
     expect(hasGuard()).toBe(true);
     typeAnswer("   ");
     expect(hasGuard()).toBe(false);
+  });
+
+  describe("지난 질문의 요청 상태가 남은 채 서버가 다음 질문으로 넘어갔을 때", () => {
+    const NETWORK_NOTICE = "네트워크 상태를 확인한 뒤 다시 시도해 주세요.";
+
+    /** questionId 번 질문 차례인 면접 조회 응답이다. 그 질문의 답변을 평가 중이거나 실패했다면 제출한 수가 하나 더 많다 */
+    const interviewAt = (
+      questionId: number,
+      proceedState: "NONE" | "LLM_PENDING" | "LLM_FAILED" = "NONE"
+    ) =>
+      followUpInterview({
+        cur_question_count:
+          proceedState === "NONE" ? questionId : questionId + 1,
+        cur_question_id: questionId,
+        cur_question: FOLLOW_UP_QUESTIONS[questionId - 1],
+        cur_answer_proceed_state: proceedState,
+        prev_questions_and_answers: FOLLOW_UP_QUESTIONS.slice(
+          0,
+          questionId - 1
+        ).map((question, index) => ({
+          question_id: index + 1,
+          question,
+          answer: `${index + 1}번 답변이에요.`
+        }))
+      });
+
+    const completed = (nextQuestionId: number, rank = "B") =>
+      HttpResponse.json({
+        proceed_state: "COMPLETED",
+        interview_state: "IN_PROGRESS",
+        stage: "FOLLOW_UP",
+        cur_answer_rank: rank,
+        next_question_id: nextQuestionId,
+        next_question: FOLLOW_UP_QUESTIONS[nextQuestionId - 1]
+      });
+
+    /** 면접 조회와 질문별 폴링 응답을 테스트가 정한다. 정하지 않은 질문의 폴링은 평가 실패로 끝난다 */
+    const scriptServer = (initial: CodeReviewInterview) => {
+      let interview = initial;
+      const pollers = new Map<number, () => Response>();
+      const polledQuestionIds: number[] = [];
+      server.use(
+        http.get(`${BASE_URL}/:interviewId`, () =>
+          HttpResponse.json(interview)
+        ),
+        http.post(
+          `${BASE_URL}/:interviewId/questions/:questionId/answers`,
+          () => new HttpResponse(null, { status: 202 })
+        ),
+        http.get(
+          `${BASE_URL}/:interviewId/questions/:questionId`,
+          ({ params }) => {
+            const questionId = Number(params.questionId);
+            polledQuestionIds.push(questionId);
+            return (
+              pollers.get(questionId)?.() ??
+              HttpResponse.json({ proceed_state: "LLM_FAILED" })
+            );
+          }
+        )
+      );
+      return {
+        polledQuestionIds,
+        serve: (next: CodeReviewInterview) => {
+          interview = next;
+        },
+        onPoll: (questionId: number, respond: () => Response) => {
+          pollers.set(questionId, respond);
+        }
+      };
+    };
+
+    it.each([
+      ["평가 실패", () => HttpResponse.json({ proceed_state: "LLM_FAILED" })],
+      ["네트워크 오류", () => HttpResponse.error()]
+    ])(
+      "질문 1의 %s 가 남아 있어도 서버가 질문 2를 열어 주면 안내 없이 질문 2에 답할 수 있다",
+      async (_name, fail) => {
+        const script = scriptServer(interviewAt(1));
+        script.onPoll(1, () => {
+          // 결과를 기다리지 못하는 사이에 서버는 평가를 끝내고 다음 질문을 열었다
+          script.serve(interviewAt(2));
+          return fail();
+        });
+        renderWithProviders(<CodeReviewInterviewRoom interviewId={5} />);
+        await joinRoom();
+
+        typeAnswer("1번 질문의 답변이에요.");
+        submitAnswer();
+
+        expect(
+          await screen.findByText(FOLLOW_UP_QUESTIONS[1])
+        ).toBeInTheDocument();
+        expect(
+          await screen.findByRole("button", { name: "답변 제출" })
+        ).toBeInTheDocument();
+        expect(answerBox()).toBeEnabled();
+        expect(answerBox()).toHaveValue("");
+        expect(screen.queryByText(FAILED_NOTICE)).not.toBeInTheDocument();
+        expect(screen.queryByText(NETWORK_NOTICE)).not.toBeInTheDocument();
+        expect(
+          screen.queryByRole("button", { name: "다시 제출하기" })
+        ).not.toBeInTheDocument();
+      }
+    );
+
+    it.each([
+      ["평가 실패", () => HttpResponse.json({ proceed_state: "LLM_FAILED" })],
+      ["네트워크 오류", () => HttpResponse.error()]
+    ])(
+      "질문 1의 %s 가 남아 있어도 서버가 질문 2를 평가 중이라고 하면 질문 2의 폴링을 이어 간다",
+      async (_name, fail) => {
+        const script = scriptServer(interviewAt(1));
+        script.onPoll(1, () => {
+          script.serve(interviewAt(2, "LLM_PENDING"));
+          return fail();
+        });
+        script.onPoll(2, () => {
+          script.serve(interviewAt(3));
+          return completed(3);
+        });
+        renderWithProviders(<CodeReviewInterviewRoom interviewId={5} />);
+        await joinRoom();
+
+        typeAnswer("1번 질문의 답변이에요.");
+        submitAnswer();
+
+        expect(
+          await screen.findByText(FOLLOW_UP_QUESTIONS[2], {}, { timeout: 3000 })
+        ).toBeInTheDocument();
+        expect(script.polledQuestionIds).toEqual([1, 2]);
+        expect(screen.getByText("질문 4 / 4")).toBeInTheDocument();
+        expect(screen.queryByText(FAILED_NOTICE)).not.toBeInTheDocument();
+        expect(screen.queryByText(NETWORK_NOTICE)).not.toBeInTheDocument();
+        expect(answerBox()).toBeEnabled();
+      }
+    );
   });
 });
