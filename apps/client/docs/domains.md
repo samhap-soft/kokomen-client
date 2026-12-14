@@ -125,13 +125,13 @@ PR 을 리뷰하듯 코드의 줄마다 코멘트를 달고(리뷰 1개), 면접
 표현 컴포넌트는 `packages/ui/src/components/domains/codeReview/`(`@kokomen/ui/codeReview`)이고 스토리(`CodeReview.stories.tsx`)가 있다.
 
 - 코드 뷰어(`CodeReviewViewer`)는 줄마다 한 행인 표다(모든 줄이 추가된 줄 `+`). Monaco 를 쓰지 않는 이유는 줄 사이에 코멘트 입력창과 목록을 끼워야 해서이고, 문법 하이라이팅은 없다. 줄 번호는 `splitCodeLines` 기준이다.
-- 줄 선택은 `lineSelectionReducer`(`idle | dragging(anchor, head) | composing(anchor, head) | editing(commentId)`)가 맡는다. 줄 번호 클릭은 한 줄, Shift+클릭과 줄 번호 드래그는 여러 줄이고, Esc 나 취소는 idle 로 돌아간다. 입력창은 한 번에 하나만 열린다.
+- 줄 선택은 `lineSelectionReducer`(`idle | dragging(anchor, head) | composing(anchor, head) | editing(commentId)`)가 맡는다. 줄 번호 클릭은 한 줄, Shift+클릭과 줄 번호 드래그는 여러 줄이고, 뷰어 안에서 누른 Esc 나 취소는 idle 로 돌아간다(모달의 Esc 는 입력창을 닫지 않는다). 입력창은 한 번에 하나만 열리고, 읽기 전용으로 바뀌면 닫힌다.
 - 코멘트는 끝 줄 아래에 모아 보여 준다(시작 줄이 빠른 순). 같은 범위에 여러 개를 달 수 있고 범위가 겹쳐도 된다. 범위는 `L23` 또는 `L49-L53` 으로 적고, 본문은 마크다운이다.
 - 제출 전 상태(코멘트 · 총평)는 `useReviewDraft` 가 갖고, 제출한 뒤에는 서버가 준 `review` 를 읽기 전용으로 보여 준다. 코멘트 상한(30개)을 채우면 줄 번호를 눌러도 입력창이 열리지 않는다.
-- 초안은 면접 ID 별로 localStorage(`kokomen:interview-draft:{interviewId}`, 진행 키 `REVIEW`)에 `useAnswerDraft` 로 저장한다. 서버에 제출한 리뷰가 있으면 지운다. 코멘트와 총평을 모두 비우면 저장한 초안도 지운다.
+- 초안은 면접 ID 별로 localStorage(`kokomen:interview-draft:{interviewId}`, 진행 키 `REVIEW`)에 `useAnswerDraft` 로 저장한다. 서버에 제출한 리뷰가 있으면 진행 키가 `REVIEW` 인 초안만 지운다(같은 키 공간에 둘 꼬리질문 답변 초안은 남긴다). 코멘트와 총평을 모두 비우면 저장한 초안도 지운다. 열린 입력창에 쓴 본문은 코멘트로 추가하기 전까지 초안과 제출에 들어가지 않아서, 있으면 제출 확인 모달이 "작성 중인 코멘트가 있어요"를 알리고 제출을 막으며, 작성 중인 내용이 있으면 `useInterviewDraftGuard` 로 새로고침 확인창을 띄운다.
 - 면접실이 보여 주는 단계(`getReviewPhase`)는 면접 조회와 이 화면의 평가 요청 상태를 합쳐 정한다: 작성 중(`WRITING`) · 평가 중(`EVALUATING`) · 대기 초과(`STALLED`, "결과 다시 확인하기") · 평가 실패(`FAILED`, "다시 제출하기") · 꼬리질문(`FOLLOW_UP`) · 끝(`FINISHED`).
-- 평가가 끝나면 응답을 캐시에 끼우지 않고 면접을 다시 조회한다. 새로고침했을 때 면접 조회의 `cur_answer_proceed_state` 가 `LLM_PENDING` 이면 같은 리뷰의 폴링을 한 번 이어 가고, `LLM_FAILED` 면 같은 리뷰를 다시 제출하게 한다. 등급은 이 화면에서 평가를 기다렸을 때만 알 수 있다(면접 조회에는 없다).
-- 오류는 응답의 `{ message }`(또는 `CodeReviewEvaluationError.message`)를 그대로 보여 준다. 제출이 400 · 409 로 거절되면 작성 화면에 문구를 띄우고 입력은 그대로 둔다.
+- 평가가 끝나면 응답을 캐시에 끼우지 않고 면접을 다시 조회한다. 새로고침했을 때 면접 조회의 `cur_answer_proceed_state` 가 `LLM_PENDING` 이면 입장한 뒤에 같은 리뷰의 폴링을 한 번 이어 가고, `LLM_FAILED` 면 같은 리뷰를 다시 제출하게 한다. 등급은 이 화면에서 평가를 기다렸을 때만 알 수 있다(면접 조회에는 없다).
+- 오류는 응답의 `{ message }`(또는 `CodeReviewEvaluationError.message`)를 그대로 보여 준다. 제출이 400 · 409 로 거절되면 작성 화면에 문구를 띄우고 입력은 그대로 둔다. 평가에 실패한 리뷰를 다시 제출하는 요청이 실패해도 그 오류 문구를 보여 준다. 평가를 기다리다 재조회가 실패해도 이미 받은 면접이 있으면 면접실을 유지한다.
 - md 미만에서는 코드 뷰어를 숨기고 안내 문구만 보여 준다(총평은 쓸 수 있다).
 
 ---
