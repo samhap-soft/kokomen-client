@@ -14,7 +14,7 @@ import { cn } from "../../../utils";
 import { CommentComposer } from "./commentComposer";
 import {
   getSelectedRange,
-  hasNewCommentBody,
+  hasUnsavedBody,
   IDLE_LINE_SELECTION,
   lineSelectionReducer,
   type LineSelectionState
@@ -108,12 +108,7 @@ export function CodeReviewViewer({
   const range = getSelectedRange(selection);
   // 입력창에 쓴 본문은 상태가 갖는다. 범위를 바꾸면 입력창이 다른 줄 아래에서 다시 그려져도 본문이 이어진다
   const composerBody = selection.status === "idle" ? "" : selection.body;
-  const savedBody =
-    selection.status === "editing"
-      ? (comments.find(({ id }) => id === selection.commentId)?.body ?? "")
-      : "";
-  const hasUnsavedComment =
-    composerBody.trim() !== "" && composerBody.trim() !== savedBody;
+  const hasUnsavedComment = hasUnsavedBody(selection);
   const commentsByEndLine = useMemo(() => groupByEndLine(comments), [comments]);
   const isDragging = selection.status === "dragging";
 
@@ -125,7 +120,7 @@ export function CodeReviewViewer({
     [onUnsavedCommentChange]
   );
 
-  // 쓰던 새 코멘트 때문에 막힌 "수정"이다. 막힌 순간의 선택 상태를 함께 담아서,
+  // 쓰거나 고치던 본문 때문에 막힌 "수정"이다. 막힌 순간의 선택 상태를 함께 담아서,
   // 입력창의 본문이나 열린 입력창이 바뀌면(selection 이 다른 값이 되면) 안내가 저절로 사라진다
   const [blockedEdit, setBlockedEdit] = useState<{
     commentId: number;
@@ -135,8 +130,8 @@ export function CodeReviewViewer({
     blockedEdit?.selection === selection ? blockedEdit.commentId : null;
 
   const handleEdit = (comment: ViewerComment): void => {
-    // 쓰던 본문이 있으면 reducer 가 이 동작을 무시하므로, 왜 안 열리는지만 알려 준다
-    if (hasNewCommentBody(selection)) {
+    // 저장하지 않은 본문이 있으면 reducer 가 이 동작을 무시하므로, 왜 안 열리는지만 알려 준다
+    if (hasUnsavedBody(selection)) {
       setBlockedEdit({ commentId: comment.id, selection });
     }
     dispatch({ type: "edit", commentId: comment.id, body: comment.body });

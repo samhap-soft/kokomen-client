@@ -240,11 +240,17 @@ describe("줄 선택 reducer", () => {
     expect(editing).toEqual({
       status: "editing",
       commentId: 3,
-      body: "원래 본문"
+      body: "원래 본문",
+      savedBody: "원래 본문"
     });
     expect(
       lineSelectionReducer(editing, { type: "change", body: "고친 본문" })
-    ).toEqual({ status: "editing", commentId: 3, body: "고친 본문" });
+    ).toEqual({
+      status: "editing",
+      commentId: 3,
+      body: "고친 본문",
+      savedBody: "원래 본문"
+    });
     expect(press(editing, 10)).toMatchObject({ status: "dragging", body: "" });
   });
 
@@ -270,7 +276,12 @@ describe("줄 선택 reducer", () => {
       type: "release"
     });
     const edit = { type: "edit", commentId: 3, body: "원래 본문" } as const;
-    const editing = { status: "editing", commentId: 3, body: "원래 본문" };
+    const editing = {
+      status: "editing",
+      commentId: 3,
+      body: "원래 본문",
+      savedBody: "원래 본문"
+    };
 
     expect(lineSelectionReducer(composing, edit)).toEqual(editing);
     expect(
@@ -279,6 +290,46 @@ describe("줄 선택 reducer", () => {
         edit
       )
     ).toEqual(editing);
+  });
+
+  it("코멘트를 고치는 중에 본문이 원래와 달라지면 다른 코멘트를 고치려는 동작을 무시한다", () => {
+    const editing = lineSelectionReducer(
+      lineSelectionReducer(IDLE_LINE_SELECTION, {
+        type: "edit",
+        commentId: 3,
+        body: "원래 본문"
+      }),
+      { type: "change", body: "고치는 중인 본문" }
+    );
+
+    expect(
+      lineSelectionReducer(editing, {
+        type: "edit",
+        commentId: 4,
+        body: "다른 본문"
+      })
+    ).toBe(editing);
+  });
+
+  it("코멘트를 고치는 중이어도 본문이 원래와 같거나 비었거나 공백뿐이면 다른 코멘트를 고치러 갈 수 있다", () => {
+    const editing = lineSelectionReducer(IDLE_LINE_SELECTION, {
+      type: "edit",
+      commentId: 3,
+      body: "원래 본문"
+    });
+    const edit = { type: "edit", commentId: 4, body: "다른 본문" } as const;
+    const next = {
+      status: "editing",
+      commentId: 4,
+      body: "다른 본문",
+      savedBody: "다른 본문"
+    };
+
+    expect(lineSelectionReducer(editing, edit)).toEqual(next);
+    for (const body of ["", "  \n ", "  원래 본문 \n"]) {
+      const unchanged = lineSelectionReducer(editing, { type: "change", body });
+      expect(lineSelectionReducer(unchanged, edit)).toEqual(next);
+    }
   });
 
   it("열린 입력창이 없으면 본문이 바뀌어도 상태가 그대로이다", () => {
@@ -302,7 +353,12 @@ describe("줄 선택 reducer", () => {
       commentId: 3,
       body: "본문"
     });
-    expect(editing).toEqual({ status: "editing", commentId: 3, body: "본문" });
+    expect(editing).toEqual({
+      status: "editing",
+      commentId: 3,
+      body: "본문",
+      savedBody: "본문"
+    });
     expect(getSelectedRange(editing)).toBeNull();
     expect(lineSelectionReducer(editing, { type: "cancel" })).toBe(
       IDLE_LINE_SELECTION
@@ -1004,6 +1060,54 @@ describe("코드 리뷰 면접실", () => {
     fireEvent.click(screen.getByRole("button", { name: "L28 코멘트 수정" }));
     expect(screen.getByRole("textbox", { name: "L28 코멘트" })).toHaveValue(
       "get() 예외를 처리해 주세요."
+    );
+  });
+
+  it("코멘트를 고치는 중에 본문을 바꾸고 다른 코멘트의 수정을 누르면 안내를 보여 주고 고치던 본문을 지킨다", async () => {
+    await startRoom();
+    pressLine(28);
+    writeComment("L28", "get() 예외를 처리해 주세요.");
+    pressLine(40);
+    writeComment("L40", "음수 결제를 막아 주세요.");
+    const guide = "작성 중인 코멘트를 먼저 추가하거나 취소해 주세요.";
+    fireEvent.click(screen.getByRole("button", { name: "L28 코멘트 수정" }));
+    expect(screen.queryByText(guide)).not.toBeInTheDocument();
+    typeComment("L28", "고치는 중인 본문");
+
+    fireEvent.click(screen.getByRole("button", { name: "L40 코멘트 수정" }));
+
+    expect(screen.getByText(guide)).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "L28 코멘트" })).toHaveValue(
+      "고치는 중인 본문"
+    );
+    expect(
+      screen.queryByRole("textbox", { name: "L40 코멘트" })
+    ).not.toBeInTheDocument();
+
+    // 안내대로 수정을 완료하면 안내가 사라지고 다른 코멘트를 고칠 수 있다
+    fireEvent.click(screen.getByRole("button", { name: "수정 완료" }));
+    expect(screen.queryByText(guide)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "L40 코멘트 수정" }));
+    expect(screen.getByRole("textbox", { name: "L40 코멘트" })).toHaveValue(
+      "음수 결제를 막아 주세요."
+    );
+  });
+
+  it("코멘트를 고치는 중에 본문을 바꾸지 않았으면 안내 없이 다른 코멘트를 고칠 수 있다", async () => {
+    await startRoom();
+    pressLine(28);
+    writeComment("L28", "get() 예외를 처리해 주세요.");
+    pressLine(40);
+    writeComment("L40", "음수 결제를 막아 주세요.");
+    fireEvent.click(screen.getByRole("button", { name: "L28 코멘트 수정" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "L40 코멘트 수정" }));
+
+    expect(
+      screen.queryByText("작성 중인 코멘트를 먼저 추가하거나 취소해 주세요.")
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "L40 코멘트" })).toHaveValue(
+      "음수 결제를 막아 주세요."
     );
   });
 
