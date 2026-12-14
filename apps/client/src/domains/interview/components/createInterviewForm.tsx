@@ -39,6 +39,11 @@ import {
 import { getQuestions } from "@/domains/interview/api/questions";
 import { interviewQuestionKeys } from "@/utils/querykeys";
 import {
+  CODE_REVIEW_MAX_QUESTION_COUNT,
+  CODE_REVIEW_MAX_TOKEN_COUNT,
+  IS_CODE_REVIEW_AVAILABLE
+} from "@/domains/codeReview/constants";
+import {
   IS_SYSTEM_DESIGN_AVAILABLE,
   SYSTEM_DESIGN_ESTIMATED_MINUTES,
   SYSTEM_DESIGN_MAX_QUESTION_COUNT,
@@ -46,8 +51,9 @@ import {
   SYSTEM_DESIGN_MAX_TOKEN_COUNT
 } from "@/domains/systemDesign/constants";
 
-/** 코드 리뷰는 기획만 있고 아직 만들지 않았다 */
-type InterviewKindOption = "BASIC" | "SYSTEM_DESIGN";
+type InterviewKindOption = "BASIC" | "SYSTEM_DESIGN" | "CODE_REVIEW";
+/** 분야와 문제 수를 고르지 않고 텍스트로만 진행하는 면접 유형이다 */
+type FixedInterviewKind = Exclude<InterviewKindOption, "BASIC">;
 
 type QuestionCountSelectorProps = {
   questionCount: number;
@@ -143,6 +149,151 @@ const InterviewTypeSelector: MemoExoticComponent<
 );
 InterviewTypeSelector.displayName = "InterviewTypeSelector";
 
+type KindIntroStep = { title: string; description: string };
+
+/** 면접 유형을 고르면 왼쪽 분야 선택 자리에 진행 방식을 보여준다 */
+const KindIntro = ({
+  title,
+  description,
+  steps,
+  notes
+}: {
+  title: string;
+  description: string;
+  steps: KindIntroStep[];
+  notes: string[];
+}): JSX.Element => (
+  <div className="flex flex-col gap-8 rounded-[20px] border border-border bg-bg-elevated px-6 py-8 sm:px-[30px] sm:py-10">
+    <div className="flex flex-col gap-2.5">
+      <h1 className="text-3xl font-bold text-text-primary">{title}</h1>
+      <p className="text-lg text-text-tertiary">{description}</p>
+    </div>
+    <ol className="flex flex-col gap-4">
+      {steps.map((step, index) => (
+        <li key={step.title} className="flex gap-3">
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary-bg-light text-sm font-semibold text-primary-text">
+            {index + 1}
+          </span>
+          <div className="flex flex-col gap-1">
+            <p className="text-lg font-semibold text-text-primary">{step.title}</p>
+            <p className="text-base text-text-secondary">{step.description}</p>
+          </div>
+        </li>
+      ))}
+    </ol>
+    <div className="flex flex-col gap-1">
+      {notes.map((note) => (
+        <p key={note} className="text-sm text-text-tertiary">
+          {note}
+        </p>
+      ))}
+    </div>
+  </div>
+);
+
+const SystemDesignIntro = (): JSX.Element => (
+  <KindIntro
+    title="시스템 설계"
+    description="주제를 받고 면접관에게 요구사항을 물어본 뒤, 다이어그램과 설명으로 설계를 제출해요."
+    steps={[
+      {
+        title: "요구사항 확인",
+        description: `트래픽 · 데이터 크기 같은 조건을 최대 ${SYSTEM_DESIGN_MAX_REQUIREMENT_QUESTION_COUNT}번 물어봐요. 역질문 1개당 토큰 1개를 써요.`
+      },
+      {
+        title: "개략 설계",
+        description: "블록과 연결선으로 전체 구조를 그리고 설명해요. 꼬리질문이 최대 3개 이어져요."
+      },
+      {
+        title: "심화",
+        description: "확장성 · 장애 대응 같은 꼬리질문에 답해요. 최대 3개예요."
+      }
+    ]}
+    notes={["다이어그램은 화면이 넓은 태블릿이나 PC에서 그릴 수 있어요."]}
+  />
+);
+
+const CODE_REVIEW_FOLLOW_UP_COUNT: number = CODE_REVIEW_MAX_QUESTION_COUNT - 1;
+
+const CodeReviewIntro = (): JSX.Element => (
+  <KindIntro
+    title="코드 리뷰"
+    description="동료가 새 파일을 추가한 PR을 리뷰해요. 코드에서 문제를 찾아 코멘트로 남기고, 면접관의 꼬리질문에 답해요."
+    steps={[
+      {
+        title: "리뷰 작성",
+        description:
+          "줄을 골라 코멘트를 달고, 마지막에 총평을 써서 제출해요. 제출하면 토큰 1개를 써요."
+      },
+      {
+        title: "꼬리질문",
+        description: `리뷰를 바탕으로 한 꼬리질문 ${CODE_REVIEW_FOLLOW_UP_COUNT}개에 답해요. 답변을 낼 때마다 토큰 1개를 써요.`
+      },
+      {
+        title: "리포트",
+        description: "찾아낸 핵심 포인트와 코멘트별 판정을 볼 수 있어요."
+      }
+    ]}
+    notes={[
+      "답변은 텍스트로만 받아요.",
+      "코드를 읽고 줄을 고르는 화면이라 PC에서 하는 것을 권장해요."
+    ]}
+  />
+);
+
+/** 코드 리뷰는 목에만 있어서 시간 기준이 따로 없다. 목 시연용 추정치이다 */
+const CODE_REVIEW_ESTIMATED_MINUTES: number = 30;
+
+type FixedKindProfile = {
+  label: string;
+  isAvailable: boolean;
+  Intro: () => JSX.Element;
+  estimatedMinutes: number;
+  /** 설정 칸의 "사용 토큰" 값 */
+  tokenSummary: string;
+  maxTokenCount: number;
+  modalDescription: string;
+  /** 시작 모달의 주의사항 목록 */
+  cautions: string[];
+};
+
+const FIXED_KIND_PROFILES: Record<FixedInterviewKind, FixedKindProfile> = {
+  CODE_REVIEW: {
+    label: "코드 리뷰",
+    isAvailable: IS_CODE_REVIEW_AVAILABLE,
+    Intro: CodeReviewIntro,
+    estimatedMinutes: CODE_REVIEW_ESTIMATED_MINUTES,
+    tokenSummary: `최대 ${CODE_REVIEW_MAX_TOKEN_COUNT}개 (리뷰와 답변 제출 수만큼)`,
+    maxTokenCount: CODE_REVIEW_MAX_TOKEN_COUNT,
+    modalDescription: "동료가 새 파일을 추가한 PR을 리뷰해요",
+    cautions: [
+      "텍스트로만 진행됩니다",
+      `최대 토큰 ${CODE_REVIEW_MAX_TOKEN_COUNT}개, 리뷰 제출과 답변 제출 때마다 1개씩 차감됩니다`,
+      `총 ${CODE_REVIEW_MAX_QUESTION_COUNT}개의 질문이 진행됩니다(리뷰 1개, 꼬리질문 ${CODE_REVIEW_FOLLOW_UP_COUNT}개)`
+    ]
+  },
+  SYSTEM_DESIGN: {
+    label: "시스템 설계",
+    isAvailable: IS_SYSTEM_DESIGN_AVAILABLE,
+    Intro: SystemDesignIntro,
+    estimatedMinutes: SYSTEM_DESIGN_ESTIMATED_MINUTES,
+    tokenSummary: `최대 ${SYSTEM_DESIGN_MAX_TOKEN_COUNT}개 (역질문 + 답변 수만큼)`,
+    maxTokenCount: SYSTEM_DESIGN_MAX_TOKEN_COUNT,
+    modalDescription: "주제는 무작위로 나와요",
+    cautions: [
+      "텍스트와 다이어그램으로만 진행됩니다",
+      `답변은 최대 ${SYSTEM_DESIGN_MAX_QUESTION_COUNT}개이고, 제출할 때마다 토큰 1개가 차감됩니다`,
+      `요구사항 단계의 역질문도 1개당 토큰 1개가 차감됩니다(최대 ${SYSTEM_DESIGN_MAX_REQUIREMENT_QUESTION_COUNT}개)`
+    ]
+  }
+};
+
+/** 면접 유형 탭에 놓는 순서이다 */
+const FIXED_INTERVIEW_KINDS: FixedInterviewKind[] = [
+  "CODE_REVIEW",
+  "SYSTEM_DESIGN"
+];
+
 const InterviewKindSelector = ({
   selectedKind,
   onChange
@@ -160,70 +311,26 @@ const InterviewKindSelector = ({
       >
         기본
       </Tab.Item>
-      <Tooltip className="flex flex-1" tabIndex={0}>
-        <Tab.Item disabled selected={false}>
-          코드 리뷰
-        </Tab.Item>
-        <Tooltip.Content>준비 중이에요</Tooltip.Content>
-      </Tooltip>
-      {IS_SYSTEM_DESIGN_AVAILABLE ? (
-        <Tab.Item
-          selected={selectedKind === "SYSTEM_DESIGN"}
-          onClick={() => onChange("SYSTEM_DESIGN")}
-        >
-          시스템 설계
-        </Tab.Item>
-      ) : (
-        <Tooltip className="flex flex-1" tabIndex={0}>
-          <Tab.Item disabled selected={false}>
-            시스템 설계
+      {FIXED_INTERVIEW_KINDS.map((kind) => {
+        const { label, isAvailable } = FIXED_KIND_PROFILES[kind];
+        return isAvailable ? (
+          <Tab.Item
+            key={kind}
+            selected={selectedKind === kind}
+            onClick={() => onChange(kind)}
+          >
+            {label}
           </Tab.Item>
-          <Tooltip.Content>준비 중이에요</Tooltip.Content>
-        </Tooltip>
-      )}
+        ) : (
+          <Tooltip key={kind} className="flex flex-1" tabIndex={0}>
+            <Tab.Item disabled selected={false}>
+              {label}
+            </Tab.Item>
+            <Tooltip.Content>준비 중이에요</Tooltip.Content>
+          </Tooltip>
+        );
+      })}
     </Tab>
-  </div>
-);
-
-/** 시스템 설계를 고르면 왼쪽 분야 선택 자리에 진행 방식을 보여준다 */
-const SystemDesignIntro = (): JSX.Element => (
-  <div className="flex flex-col gap-8 rounded-[20px] border border-border bg-bg-elevated px-6 py-8 sm:px-[30px] sm:py-10">
-    <div className="flex flex-col gap-2.5">
-      <h1 className="text-3xl font-bold text-text-primary">시스템 설계</h1>
-      <p className="text-lg text-text-tertiary">
-        주제를 받고 면접관에게 요구사항을 물어본 뒤, 다이어그램과 설명으로 설계를
-        제출해요.
-      </p>
-    </div>
-    <ol className="flex flex-col gap-4">
-      {[
-        {
-          title: "요구사항 확인",
-          description: `트래픽 · 데이터 크기 같은 조건을 최대 ${SYSTEM_DESIGN_MAX_REQUIREMENT_QUESTION_COUNT}번 물어봐요. 역질문 1개당 토큰 1개를 써요.`
-        },
-        {
-          title: "개략 설계",
-          description: "블록과 연결선으로 전체 구조를 그리고 설명해요. 꼬리질문이 최대 3개 이어져요."
-        },
-        {
-          title: "심화",
-          description: "확장성 · 장애 대응 같은 꼬리질문에 답해요. 최대 3개예요."
-        }
-      ].map((step, index) => (
-        <li key={step.title} className="flex gap-3">
-          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary-bg-light text-sm font-semibold text-primary-text">
-            {index + 1}
-          </span>
-          <div className="flex flex-col gap-1">
-            <p className="text-lg font-semibold text-text-primary">{step.title}</p>
-            <p className="text-base text-text-secondary">{step.description}</p>
-          </div>
-        </li>
-      ))}
-    </ol>
-    <p className="text-sm text-text-tertiary">
-      다이어그램은 화면이 넓은 태블릿이나 PC에서 그릴 수 있어요.
-    </p>
   </div>
 );
 
@@ -246,11 +353,11 @@ const InterviewStartModal = ({
   isLiveCoding: boolean;
   kind: InterviewKindOption;
 }) => {
-  const isSystemDesign = kind === "SYSTEM_DESIGN";
+  const fixedProfile = kind === "BASIC" ? null : FIXED_KIND_PROFILES[kind];
   const effectiveType: InterviewMode =
-    isLiveCoding || isSystemDesign ? "TEXT" : interviewType;
-  const requiredToken = isSystemDesign
-    ? SYSTEM_DESIGN_MAX_TOKEN_COUNT
+    isLiveCoding || fixedProfile ? "TEXT" : interviewType;
+  const requiredToken = fixedProfile
+    ? fixedProfile.maxTokenCount
     : effectiveType === "VOICE"
       ? questionCount * 2
       : questionCount;
@@ -259,13 +366,13 @@ const InterviewStartModal = ({
       <div className="space-y-6">
         <div className="text-center">
           <h3 className="text-lg font-semibold text-text-heading mb-2">
-            {isSystemDesign
-              ? "시스템 설계 면접을 시작하시겠습니까?"
+            {fixedProfile
+              ? `${fixedProfile.label} 면접을 시작하시겠습니까?`
               : `${categoryTitle} 면접을 시작하시겠습니까?`}
           </h3>
           <p className="text-sm text-text-description">
-            {isSystemDesign
-              ? "주제는 무작위로 나와요"
+            {fixedProfile
+              ? fixedProfile.modalDescription
               : `선택한 카테고리의 ${questionCount}개 문제로 면접을 진행합니다`}
           </p>
         </div>
@@ -288,11 +395,11 @@ const InterviewStartModal = ({
               면접 진행 중 주의사항
             </span>
           </div>
-          {isSystemDesign ? (
+          {fixedProfile ? (
             <ul className="text-sm text-text-description space-y-1 ml-5">
-              <li>• 텍스트와 다이어그램으로만 진행됩니다</li>
-              <li>• 답변은 최대 {SYSTEM_DESIGN_MAX_QUESTION_COUNT}개이고, 제출할 때마다 토큰 1개가 차감됩니다</li>
-              <li>• 요구사항 단계의 역질문도 1개당 토큰 1개가 차감됩니다(최대 {SYSTEM_DESIGN_MAX_REQUIREMENT_QUESTION_COUNT}개)</li>
+              {fixedProfile.cautions.map((caution) => (
+                <li key={caution}>• {caution}</li>
+              ))}
             </ul>
           ) : (
             <ul className="text-sm text-text-description space-y-1 ml-5">
@@ -328,7 +435,7 @@ const InterviewStartModal = ({
             onClick={onPressStart}
             className="flex-1"
           >
-            {isSystemDesign
+            {fixedProfile
               ? `시작하기(토큰 최대 ${requiredToken}개)`
               : `시작하기(토큰 ${requiredToken}개 소모)`}
           </Button>
@@ -424,7 +531,8 @@ const CreateInterviewForm = ({
     useState<InterviewQuestion | null>(null);
   const [interviewKind, setInterviewKind] =
     useState<InterviewKindOption>("BASIC");
-  const isSystemDesign = interviewKind === "SYSTEM_DESIGN";
+  const fixedProfile =
+    interviewKind === "BASIC" ? null : FIXED_KIND_PROFILES[interviewKind];
   const { isOpen, openModal, closeModal } = useModal();
   const {
     isOpen: isQuestionListOpen,
@@ -434,7 +542,8 @@ const CreateInterviewForm = ({
   const {
     createRandomInterviewMutation,
     createCustomInterviewMutation,
-    createSystemDesignInterviewMutation
+    createSystemDesignInterviewMutation,
+    createCodeReviewInterviewMutation
   } = useInterviewCreateMutation({ onMutate: () => closeQuestionListModal() });
 
   const handleQuestionCountChange = useCallback((event: "plus" | "minus") => {
@@ -487,15 +596,20 @@ const CreateInterviewForm = ({
 
   const handleConfirmStart = useCallback(() => {
     closeModal();
-    if (isSystemDesign) {
+    if (interviewKind === "SYSTEM_DESIGN") {
       createSystemDesignInterviewMutation.mutate();
+      return;
+    }
+    if (interviewKind === "CODE_REVIEW") {
+      createCodeReviewInterviewMutation.mutate();
       return;
     }
     handleNewInterview(selectedQuestions);
   }, [
     closeModal,
-    isSystemDesign,
+    interviewKind,
     createSystemDesignInterviewMutation,
+    createCodeReviewInterviewMutation,
     handleNewInterview,
     selectedQuestions
   ]);
@@ -506,7 +620,8 @@ const CreateInterviewForm = ({
   const isPending =
     createCustomInterviewMutation.isPending ||
     createRandomInterviewMutation.isPending ||
-    createSystemDesignInterviewMutation.isPending;
+    createSystemDesignInterviewMutation.isPending ||
+    createCodeReviewInterviewMutation.isPending;
 
   const groupedCategories = groupCategories(categories);
   const requiredToken =
@@ -518,8 +633,8 @@ const CreateInterviewForm = ({
       onSubmit={handleSubmit}
     >
       <div className="flex min-w-0 flex-col gap-[30px] lg:w-[680px] lg:shrink-0">
-        {isSystemDesign ? (
-          <SystemDesignIntro />
+        {fixedProfile ? (
+          <fixedProfile.Intro />
         ) : (
           <>
         {/* 분야 선택 */}
@@ -583,9 +698,9 @@ const CreateInterviewForm = ({
             selectedKind={interviewKind}
             onChange={setInterviewKind}
           />
-          {isSystemDesign ? (
+          {fixedProfile ? (
             <p className="text-sm text-text-tertiary">
-              시스템 설계 면접은 텍스트로만 진행돼요.
+              {fixedProfile.label} 면접은 텍스트로만 진행돼요.
             </p>
           ) : (
             <>
@@ -614,8 +729,8 @@ const CreateInterviewForm = ({
             <dt>예상 소요</dt>
             <dd>
               약{" "}
-              {isSystemDesign
-                ? SYSTEM_DESIGN_ESTIMATED_MINUTES
+              {fixedProfile
+                ? fixedProfile.estimatedMinutes
                 : questionCount * MINUTES_PER_QUESTION}
               분
             </dd>
@@ -623,9 +738,7 @@ const CreateInterviewForm = ({
           <div className="flex justify-between">
             <dt>사용 토큰</dt>
             <dd>
-              {isSystemDesign
-                ? `최대 ${SYSTEM_DESIGN_MAX_TOKEN_COUNT}개 (역질문 + 답변 수만큼)`
-                : `${requiredToken}개`}
+              {fixedProfile ? fixedProfile.tokenSummary : `${requiredToken}개`}
             </dd>
           </div>
         </dl>
@@ -639,11 +752,11 @@ const CreateInterviewForm = ({
           >
             {isPending
               ? "면접 시작 중..."
-              : isSystemDesign
-                ? "시스템 설계 면접 시작하기"
+              : fixedProfile
+                ? `${fixedProfile.label} 면접 시작하기`
                 : "랜덤 질문으로 시작하기"}
           </Button>
-          {!isSystemDesign && (
+          {!fixedProfile && (
             <Button
               type="button"
               variant={"secondary"}
