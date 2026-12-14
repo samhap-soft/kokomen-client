@@ -18,7 +18,7 @@ jest.mock("../src/domains/systemDesign/constants", () => ({
 import "@testing-library/jest-dom";
 import InterviewMainPage from "@/pages/interviews";
 import { renderWithProviders } from "@/utils/test-utils";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { server } from "@/mocks";
 import {
   codeReviewHandlers,
@@ -163,6 +163,116 @@ describe("면접 메인의 코드 리뷰 면접 (목 모드)", () => {
         expect.stringMatching(/^\/interviews\/\d+\?mode=TEXT&type=CODE_REVIEW$/)
       )
     );
+  });
+});
+
+describe("면접 메인의 기본 면접에서 직접 고른 질문", () => {
+  const PICKED_QUESTION = {
+    id: 9,
+    content: "예전에 고른 질문",
+    question_type: "GENERAL",
+    title: null
+  };
+  const customRequestBodies: unknown[] = [];
+  const randomRequestBodies: unknown[] = [];
+
+  beforeEach(() => {
+    customRequestBodies.length = 0;
+    randomRequestBodies.length = 0;
+    server.use(
+      http.get("*/interview/questions", () =>
+        HttpResponse.json([PICKED_QUESTION])
+      ),
+      http.post("*/interview/custom", async ({ request }) => {
+        customRequestBodies.push(await request.json());
+        return HttpResponse.json({ interview_id: 11 });
+      }),
+      http.post(`${API_BASE_URL}/interviews`, async ({ request }) => {
+        randomRequestBodies.push(await request.json());
+        return HttpResponse.json({
+          interview_id: 12,
+          question_id: 1,
+          root_question: "랜덤 질문"
+        });
+      })
+    );
+  });
+
+  const pickQuestionThenCloseList = async () => {
+    fireEvent.click(screen.getByRole("button", { name: "질문 직접 고르기" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: /예전에 고른 질문/ })
+    );
+    const listHeader = screen.getByRole("heading", { name: "문제 목록" })
+      .parentElement as HTMLElement;
+    fireEvent.click(within(listHeader).getByRole("button"));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("heading", { name: "문제 목록" })
+      ).not.toBeInTheDocument()
+    );
+  };
+
+  const openStartModal = () =>
+    fireEvent.click(
+      screen.getByRole("button", { name: "랜덤 질문으로 시작하기" })
+    );
+
+  const confirmStart = async () =>
+    fireEvent.click(
+      await screen.findByRole("button", { name: "시작하기(토큰 3개 소모)" })
+    );
+
+  it("질문을 고르고 곧바로 시작하면 고른 질문으로 면접을 만든다", async () => {
+    renderMainPage();
+    await pickQuestionThenCloseList();
+
+    openStartModal();
+    await confirmStart();
+
+    await waitFor(() => expect(customRequestBodies).toHaveLength(1));
+    expect(customRequestBodies[0]).toMatchObject({ rootQuestionId: 9 });
+    expect(randomRequestBodies).toHaveLength(0);
+  });
+
+  it("시작 모달을 닫았다가 다시 시작해도 고른 질문이 남아 있다", async () => {
+    renderMainPage();
+    await pickQuestionThenCloseList();
+    openStartModal();
+    fireEvent.click(await screen.findByRole("button", { name: "취소" }));
+
+    openStartModal();
+    await confirmStart();
+
+    await waitFor(() => expect(customRequestBodies).toHaveLength(1));
+    expect(customRequestBodies[0]).toMatchObject({ rootQuestionId: 9 });
+  });
+
+  it("다른 면접 유형 탭을 다녀오면 고른 질문이 지워져 랜덤 질문으로 시작한다", async () => {
+    renderMainPage();
+    await pickQuestionThenCloseList();
+    openStartModal();
+    fireEvent.click(await screen.findByRole("button", { name: "취소" }));
+
+    selectKind("시스템 설계");
+    selectKind("기본");
+    openStartModal();
+    await confirmStart();
+
+    await waitFor(() => expect(randomRequestBodies).toHaveLength(1));
+    expect(customRequestBodies).toHaveLength(0);
+  });
+
+  it("이미 선택된 기본 탭을 다시 눌러도 고른 질문은 그대로다", async () => {
+    renderMainPage();
+    await pickQuestionThenCloseList();
+
+    selectKind("기본");
+    openStartModal();
+    await confirmStart();
+
+    await waitFor(() => expect(customRequestBodies).toHaveLength(1));
+    expect(randomRequestBodies).toHaveLength(0);
   });
 });
 

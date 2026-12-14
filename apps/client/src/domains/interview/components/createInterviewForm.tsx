@@ -558,6 +558,17 @@ const CreateInterviewForm = ({
     setSelectedInterviewType(type);
   }, []);
 
+  // 다른 유형으로 옮기면 직접 고른 질문을 지운다.
+  // 지우지 않으면 기본 탭으로 돌아와 랜덤 질문으로 시작해도 이전 질문으로 면접이 만들어진다.
+  const handleInterviewKindChange = useCallback(
+    (kind: InterviewKindOption) => {
+      if (kind === interviewKind) return;
+      setInterviewKind(kind);
+      setSelectedQuestions(null);
+    },
+    [interviewKind]
+  );
+
   const handleNewInterview = useCallback(
     (selectedQuestions: InterviewQuestion | null) => {
       if (selectedQuestions) {
@@ -696,7 +707,7 @@ const CreateInterviewForm = ({
         <div className="flex flex-col gap-5">
           <InterviewKindSelector
             selectedKind={interviewKind}
-            onChange={setInterviewKind}
+            onChange={handleInterviewKindChange}
           />
           {fixedProfile ? (
             <p className="text-sm text-text-tertiary">
