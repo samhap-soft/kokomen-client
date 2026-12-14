@@ -965,15 +965,59 @@ describe("코드 리뷰 면접실", () => {
       );
     });
 
+    it("포인터가 움직이지 않았다면 줄이 들어온 자리의 좌표가 달라도 누른 줄만 고른다", async () => {
+      await startRoom();
+      pressLine(10);
+      typeComment("L10", "쓰던 본문");
+
+      fireEvent.mouseDown(lineButton(30), { clientX: 60, clientY: 400 });
+      fireEvent.mouseEnter(lineRow(38), { clientX: 61, clientY: 397 });
+      fireEvent.mouseUp(lineButton(30));
+
+      expect(screen.getByRole("textbox", { name: "L30 코멘트" })).toHaveValue(
+        "쓰던 본문"
+      );
+    });
+
     it("포인터를 움직여 다른 줄로 끌면 그 줄까지 범위가 늘어난다", async () => {
       await startRoom();
 
       fireEvent.mouseDown(lineButton(30), { clientX: 60, clientY: 400 });
+      fireEvent.mouseMove(lineRow(30), { clientX: 60, clientY: 410 });
       fireEvent.mouseEnter(lineRow(32), { clientX: 60, clientY: 440 });
       fireEvent.mouseUp(lineButton(30));
 
       expect(
         screen.getByRole("textbox", { name: "L30-L32 코멘트" })
+      ).toBeInTheDocument();
+    });
+
+    it("포인터가 움직이는 첫 순간에 다음 줄로 건너가도 그 줄까지 범위가 늘어난다", async () => {
+      await startRoom();
+
+      fireEvent.mouseDown(lineButton(30));
+      // 브라우저는 새 줄에 들어가는 mouseenter 를 같은 움직임의 mousemove 보다 먼저 알린다
+      fireEvent.mouseEnter(lineRow(31));
+      fireEvent.mouseMove(lineRow(31));
+      fireEvent.mouseUp(lineButton(30));
+
+      expect(
+        screen.getByRole("textbox", { name: "L30-L31 코멘트" })
+      ).toBeInTheDocument();
+    });
+
+    it("앞선 누름에서 포인터가 움직였어도 다음 누름은 다시 움직이기 전까지 줄 진입을 무시한다", async () => {
+      await startRoom();
+      fireEvent.mouseDown(lineButton(20));
+      fireEvent.mouseMove(lineRow(20));
+      fireEvent.mouseUp(lineButton(20));
+
+      fireEvent.mouseDown(lineButton(30));
+      fireEvent.mouseEnter(lineRow(38));
+      fireEvent.mouseUp(lineButton(30));
+
+      expect(
+        screen.getByRole("textbox", { name: "L30 코멘트" })
       ).toBeInTheDocument();
     });
   });

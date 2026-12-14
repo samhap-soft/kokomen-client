@@ -115,15 +115,18 @@ export function CodeReviewViewer({
     }
   };
 
+  // 줄 번호를 누른 뒤 포인터가 실제로 움직였는지이다. 누르거나 떼면 다시 false 가 된다
+  const hasPointerMovedRef = useRef<boolean>(false);
+
   useEffect(() => {
     if (!isDragging) return;
-    const handleMouseUp = (): void => dispatch({ type: "release" });
+    const handleMouseUp = (): void => {
+      hasPointerMovedRef.current = false;
+      dispatch({ type: "release" });
+    };
     window.addEventListener("mouseup", handleMouseUp);
     return () => window.removeEventListener("mouseup", handleMouseUp);
   }, [isDragging]);
-
-  // 줄 번호를 누른 자리이다. 포인터가 움직이지 않았는데 줄에 들어온 것을 걸러 내는 데 쓴다
-  const pressPointRef = useRef<{ x: number; y: number } | null>(null);
 
   const handleMouseDown = (
     event: MouseEvent<HTMLButtonElement>,
@@ -132,19 +135,22 @@ export function CodeReviewViewer({
     if (event.button !== 0) return;
     // 글자 선택이 시작되면 드래그로 범위를 고르는 동작과 겹친다
     event.preventDefault();
-    pressPointRef.current = { x: event.clientX, y: event.clientY };
+    hasPointerMovedRef.current = false;
     dispatch({ type: "press", line, extend: event.shiftKey });
   };
 
   // 입력창이 열린 채 아래쪽 줄을 누르면 입력창이 사라지며 줄이 위로 밀려, 포인터는 그대로인데 다른 줄이 포인터 아래로 들어온다.
-  // 이것을 드래그로 보면 누른 줄이 아니라 밀려 온 줄까지 범위가 늘어나므로, 누른 자리에서 움직이지 않은 진입은 무시한다
-  const handleRowEnter = (
-    event: MouseEvent<HTMLTableRowElement>,
-    line: number
-  ): void => {
-    const press = pressPointRef.current;
-    if (press && press.x === event.clientX && press.y === event.clientY) return;
+  // 이것을 드래그로 보면 누른 줄이 아니라 밀려 온 줄까지 범위가 늘어나므로, 누른 뒤 첫 mousemove 전의 mouseenter 는 무시한다
+  const handleRowEnter = (line: number): void => {
+    if (!hasPointerMovedRef.current) return;
     dispatch({ type: "enter", line });
+  };
+
+  // 브라우저는 새 줄에 들어가는 mouseenter 를 같은 움직임의 mousemove 보다 먼저 알린다.
+  // 움직임이 줄 경계를 처음 넘은 순간의 진입이 무시되지 않도록, 움직이는 줄도 함께 알린다
+  const handleRowMove = (line: number): void => {
+    hasPointerMovedRef.current = true;
+    if (isDragging) dispatch({ type: "enter", line });
   };
 
   // 키보드(Enter, Space)로 누른 클릭은 mousedown 이 없어서 detail 이 0이다. 이때는 한 번에 누르고 뗀다
@@ -252,7 +258,8 @@ export function CodeReviewViewer({
                 <tr
                   data-line={line}
                   data-selected={isSelected || undefined}
-                  onMouseEnter={(event) => handleRowEnter(event, line)}
+                  onMouseEnter={() => handleRowEnter(line)}
+                  onMouseMove={() => handleRowMove(line)}
                   className={
                     isSelected ? "bg-primary-bg-light" : "bg-success-bg"
                   }
