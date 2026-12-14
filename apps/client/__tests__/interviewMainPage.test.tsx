@@ -231,3 +231,39 @@ describe("면접 메인 페이지 API 테스트", () => {
     );
   });
 });
+
+describe("면접 유형 탭 (목 모드가 아닐 때)", () => {
+  it("코드 리뷰 탭이 막혀 있어서 눌러도 기본 면접 화면이 그대로 남는다", () => {
+    renderWithProviders(
+      <InterviewMainPage
+        rankList={mockRankList}
+        categories={[
+          {
+            key: "test",
+            title: "test",
+            description: "test",
+            image_url: "https://test.com/test.png"
+          }
+        ]}
+        userInfo={null}
+      />
+    );
+
+    const codeReviewTab = screen.getByRole("tab", { name: "코드 리뷰" });
+    expect(codeReviewTab).toBeDisabled();
+
+    fireEvent.click(codeReviewTab);
+
+    expect(codeReviewTab).toHaveAttribute("aria-selected", "false");
+    expect(screen.getByRole("tab", { name: "기본" })).toHaveAttribute(
+      "aria-selected",
+      "true"
+    );
+    expect(
+      screen.getByRole("button", { name: "랜덤 질문으로 시작하기" })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "코드 리뷰 면접 시작하기" })
+    ).not.toBeInTheDocument();
+  });
+});
