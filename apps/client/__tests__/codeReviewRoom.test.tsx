@@ -933,6 +933,38 @@ describe("코드 리뷰 면접실", () => {
     ).toHaveTextContent("get() 예외를 처리해 주세요.");
   });
 
+  describe("줄 번호를 누른 채 포인터로 범위를 고를 때", () => {
+    const lineRow = (line: number) =>
+      lineButton(line).closest("tr") as HTMLTableRowElement;
+
+    it("누른 자리에서 움직이지 않은 채 다른 줄이 포인터 아래로 들어와도 누른 줄만 고른다", async () => {
+      await startRoom();
+      pressLine(10);
+      typeComment("L10", "쓰던 본문");
+
+      // 입력창이 사라지며 아래 줄이 위로 밀려 와 포인터 아래로 들어오는 상황이다
+      fireEvent.mouseDown(lineButton(30), { clientX: 60, clientY: 400 });
+      fireEvent.mouseEnter(lineRow(38), { clientX: 60, clientY: 400 });
+      fireEvent.mouseUp(lineButton(30));
+
+      expect(screen.getByRole("textbox", { name: "L30 코멘트" })).toHaveValue(
+        "쓰던 본문"
+      );
+    });
+
+    it("포인터를 움직여 다른 줄로 끌면 그 줄까지 범위가 늘어난다", async () => {
+      await startRoom();
+
+      fireEvent.mouseDown(lineButton(30), { clientX: 60, clientY: 400 });
+      fireEvent.mouseEnter(lineRow(32), { clientX: 60, clientY: 440 });
+      fireEvent.mouseUp(lineButton(30));
+
+      expect(
+        screen.getByRole("textbox", { name: "L30-L32 코멘트" })
+      ).toBeInTheDocument();
+    });
+  });
+
   it("작성 중인 내용이 있으면 새로고침할 때 확인창을 띄우고, 비어 있으면 띄우지 않는다", async () => {
     await startRoom();
     const isReloadBlocked = () => {

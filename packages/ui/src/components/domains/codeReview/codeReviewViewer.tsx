@@ -6,7 +6,8 @@ import {
   MouseEvent,
   useEffect,
   useMemo,
-  useReducer
+  useReducer,
+  useRef
 } from "react";
 import { cn } from "../../../utils";
 import { CommentComposer } from "./commentComposer";
@@ -121,6 +122,9 @@ export function CodeReviewViewer({
     return () => window.removeEventListener("mouseup", handleMouseUp);
   }, [isDragging]);
 
+  // 줄 번호를 누른 자리이다. 포인터가 움직이지 않았는데 줄에 들어온 것을 걸러 내는 데 쓴다
+  const pressPointRef = useRef<{ x: number; y: number } | null>(null);
+
   const handleMouseDown = (
     event: MouseEvent<HTMLButtonElement>,
     line: number
@@ -128,7 +132,19 @@ export function CodeReviewViewer({
     if (event.button !== 0) return;
     // 글자 선택이 시작되면 드래그로 범위를 고르는 동작과 겹친다
     event.preventDefault();
+    pressPointRef.current = { x: event.clientX, y: event.clientY };
     dispatch({ type: "press", line, extend: event.shiftKey });
+  };
+
+  // 입력창이 열린 채 아래쪽 줄을 누르면 입력창이 사라지며 줄이 위로 밀려, 포인터는 그대로인데 다른 줄이 포인터 아래로 들어온다.
+  // 이것을 드래그로 보면 누른 줄이 아니라 밀려 온 줄까지 범위가 늘어나므로, 누른 자리에서 움직이지 않은 진입은 무시한다
+  const handleRowEnter = (
+    event: MouseEvent<HTMLTableRowElement>,
+    line: number
+  ): void => {
+    const press = pressPointRef.current;
+    if (press && press.x === event.clientX && press.y === event.clientY) return;
+    dispatch({ type: "enter", line });
   };
 
   // 키보드(Enter, Space)로 누른 클릭은 mousedown 이 없어서 detail 이 0이다. 이때는 한 번에 누르고 뗀다
@@ -236,7 +252,7 @@ export function CodeReviewViewer({
                 <tr
                   data-line={line}
                   data-selected={isSelected || undefined}
-                  onMouseEnter={() => dispatch({ type: "enter", line })}
+                  onMouseEnter={(event) => handleRowEnter(event, line)}
                   className={
                     isSelected ? "bg-primary-bg-light" : "bg-success-bg"
                   }
