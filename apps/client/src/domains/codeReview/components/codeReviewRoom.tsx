@@ -4,7 +4,10 @@ import {
   getReviewPhase,
   useCodeReviewInterview
 } from "@/domains/codeReview/hooks/useCodeReviewInterview";
-import { useReviewDraft } from "@/domains/codeReview/hooks/useReviewDraft";
+import {
+  clearReviewDraft,
+  useReviewDraft
+} from "@/domains/codeReview/hooks/useReviewDraft";
 import { splitCodeLines } from "@/domains/codeReview/utils/splitCodeLines";
 import { InterviewExitModal } from "@/domains/interview/components/interviewExitModal";
 import { InterviewNotFoundError } from "@/domains/interview/components/interviewNotFoundError";
@@ -14,7 +17,6 @@ import {
   SelfCameraTile
 } from "@/domains/interview/components/room/roomTiles";
 import { useRoomMedia } from "@/domains/interview/components/room/useRoomMedia";
-import { clearAnswerDraft } from "@/domains/interview/hooks/useAnswerDraft";
 import { useInterviewDraftGuard } from "@/domains/interview/hooks/useInterviewDraftGuard";
 import { useInterviewerReaction } from "@/domains/interview/hooks/useInterviewerReaction";
 import { useSelectedInterviewer } from "@/domains/interview/hooks/useSelectedInterviewer";
@@ -97,10 +99,10 @@ function CodeReviewRoomContent({
   const { problem, review: submittedReview } = data;
   const lines = useMemo(() => splitCodeLines(problem.code), [problem.code]);
 
-  // 서버에 리뷰가 있으면 그것이 기준이다. 남은 초안은 되살릴 일이 없으므로 지운다
+  // 서버에 리뷰가 있으면 그것이 기준이다. 남은 리뷰 초안은 되살릴 일이 없으므로 지우고, 꼬리질문 답변 초안은 남긴다
   const hasSubmittedReview = submittedReview !== null;
   useEffect(() => {
-    if (hasSubmittedReview) clearAnswerDraft(interviewId);
+    if (hasSubmittedReview) clearReviewDraft(interviewId);
   }, [hasSubmittedReview, interviewId]);
 
   // 이번 화면에서 평가를 기다렸을 때만 등급을 안다. 새로고침한 뒤에는 면접 조회에 등급이 없다

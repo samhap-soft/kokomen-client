@@ -16,6 +16,10 @@ type ReviewDraft = {
 /** 리뷰는 면접 하나에 하나뿐이라 초안 키도 하나다 */
 const DRAFT_PROGRESS_KEY: string = "REVIEW";
 
+/** 리뷰 초안만 지운다. 같은 면접의 꼬리질문 답변 초안(진행 키가 질문 ID)은 남긴다 */
+export const clearReviewDraft = (interviewId: number): void =>
+  clearAnswerDraft(interviewId, DRAFT_PROGRESS_KEY);
+
 const nextCommentId = (comments: ViewerComment[]): number =>
   Math.max(0, ...comments.map(({ id }) => id)) + 1;
 
@@ -60,7 +64,7 @@ export function useReviewDraft({
   });
 
   useEffect(() => {
-    if (enabled && isEmpty) clearAnswerDraft(interviewId);
+    if (enabled && isEmpty) clearReviewDraft(interviewId);
   }, [enabled, isEmpty, interviewId]);
 
   const addComment = useCallback(

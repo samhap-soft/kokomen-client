@@ -867,4 +867,39 @@ describe("코드 리뷰 면접실", () => {
     ).toBeInTheDocument();
     expect(pollRequestCount).toBe(1);
   });
+
+  describe("서버에 리뷰가 있을 때 남은 초안", () => {
+    const renderFailedReview = async (progressKey: string) => {
+      window.localStorage.setItem(
+        DRAFT_KEY(5),
+        JSON.stringify({
+          progressKey,
+          value: { comments: [], summary: "남은 초안" },
+          savedAt: Date.now()
+        })
+      );
+      server.use(
+        http.get(`${BASE_URL}/:interviewId`, () =>
+          HttpResponse.json(reviewStageInterview(5, "LLM_FAILED"))
+        )
+      );
+      renderWithProviders(<CodeReviewInterviewRoom interviewId={5} />);
+      await joinRoom();
+      await screen.findByText(
+        "평가에 실패했어요. 같은 리뷰를 다시 제출해 주세요."
+      );
+    };
+
+    it("리뷰 초안은 지운다", async () => {
+      await renderFailedReview("REVIEW");
+
+      expect(window.localStorage.getItem(DRAFT_KEY(5))).toBeNull();
+    });
+
+    it("꼬리질문 답변 초안(진행 키가 질문 ID)은 지우지 않는다", async () => {
+      await renderFailedReview("1");
+
+      expect(window.localStorage.getItem(DRAFT_KEY(5))).toContain("남은 초안");
+    });
+  });
 });
