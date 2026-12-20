@@ -50,7 +50,6 @@ export default function PurchasePage({
       <SEO
         title="토큰 구매"
         description="토큰을 구매하고 서비스를 활용해보세요."
-        image="/purchase.png"
         robots="index, nofollow"
         pathname="/purchase"
       />
