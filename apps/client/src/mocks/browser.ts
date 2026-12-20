@@ -1,12 +1,11 @@
 import { setupWorker } from "msw/browser";
-import { codeReviewHandlers } from "@/mocks/handlers/codeReview";
-import { systemDesignHandlers } from "@/mocks/handlers/systemDesign";
+import { getBrowserHandlers } from "@/mocks/browserHandlers";
 
 /**
- * 개발용 브라우저 목. 백엔드가 아직 없는 API(시스템 설계 면접, 코드 리뷰 면접)만 가로챈다.
+ * 개발용 브라우저 목. 백엔드가 아직 없는 API만 가로챈다.
  * 다른 요청은 그대로 실제 서버로 보낸다(onUnhandledRequest: "bypass").
+ * 어떤 API 를 가로챌지는 getBrowserHandlers 가 환경 변수로 정한다.
  */
-export const worker = setupWorker(
-  ...systemDesignHandlers,
-  ...codeReviewHandlers
-);
+export const createWorker = async (): Promise<
+  ReturnType<typeof setupWorker>
+> => setupWorker(...(await getBrowserHandlers()));
