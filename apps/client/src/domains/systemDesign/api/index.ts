@@ -1,4 +1,7 @@
-import { enableMocking, isApiMockingEnabled } from "@/mocks/enableMocking";
+import {
+  enableMocking,
+  isSystemDesignMockingEnabled
+} from "@/mocks/enableMocking";
 import axios, { AxiosInstance } from "axios";
 import {
   CompleteRequirementsResponse,
@@ -25,7 +28,7 @@ const systemDesignApiInstance: AxiosInstance = axios.create({
   withCredentials: true
 });
 
-if (isApiMockingEnabled()) {
+if (isSystemDesignMockingEnabled()) {
   systemDesignApiInstance.interceptors.request.use(async (config) => {
     await enableMocking();
     return config;

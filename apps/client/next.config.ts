@@ -11,6 +11,7 @@ const nextConfig: NextConfig = {
   env: {
     // 값이 없어도 빈 문자열로 박아야 webpack 이 목 코드(src/mocks/enableMocking.ts)를 운영 빌드에서 뺀다
     NEXT_PUBLIC_API_MOCKING: process.env.NEXT_PUBLIC_API_MOCKING ?? "",
+    NEXT_PUBLIC_CODE_REVIEW_MOCK: process.env.NEXT_PUBLIC_CODE_REVIEW_MOCK ?? "",
     NEXT_PUBLIC_SYSTEM_DESIGN_ENABLED: process.env.NEXT_PUBLIC_SYSTEM_DESIGN_ENABLED ?? ""
   },
   transpilePackages: ["@kokomen/ui", "@kokomen/types", "@kokomen/utils"],

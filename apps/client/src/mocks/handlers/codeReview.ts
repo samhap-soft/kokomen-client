@@ -22,7 +22,7 @@ import { CODE_REVIEW_PROBLEM } from "@/mocks/fixtures/codeReview";
 /**
  * 코드 리뷰 면접 MSW 목이다(API 초안).
  *
- * 브라우저에서는 NEXT_PUBLIC_API_MOCKING=enabled 일 때만 켜진다(src/mocks/browser.ts).
+ * 브라우저에서는 NEXT_PUBLIC_API_MOCKING 이나 NEXT_PUBLIC_CODE_REVIEW_MOCK 이 enabled 일 때 켜진다(src/mocks/browser.ts).
  * jest 에서는 server.use(...codeReviewHandlers) 로 같은 핸들러를 쓴다.
  * 새로고침해도 이어서 볼 수 있도록 상태를 sessionStorage 에 함께 둔다.
  */
