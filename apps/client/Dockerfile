@@ -30,6 +30,8 @@ ARG SENTRY_AUTH_TOKEN
 ARG NODE_ENV
 # dev 배포에서만 "true". 시스템 설계 면접 API 가 있는 환경에서만 면접 유형을 연다
 ARG NEXT_PUBLIC_SYSTEM_DESIGN_ENABLED
+# dev 배포에서만 "enabled". 코드 리뷰 면접 API 가 없어서 MSW 목만 켜고, 시스템 설계는 실제 API 를 쓴다
+ARG NEXT_PUBLIC_CODE_REVIEW_MOCK
 
 RUN yarn workspace @kokomen/client build
 
