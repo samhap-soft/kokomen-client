@@ -98,13 +98,13 @@ API 명세는 dev 백엔드 문서(https://api-dev.kokomen.kr/docs/index.html) 5
 ## codeReview (코드 리뷰 면접)
 
 PR 을 리뷰하듯 코드의 줄마다 코멘트를 달고(리뷰 1개), 면접관의 꼬리질문 3개에 답한다. TEXT 전용.
-백엔드가 아직 없어서 API 는 초안이고, MSW 목만 응답한다. `yarn dev:mock` 과 dev 배포(`NEXT_PUBLIC_CODE_REVIEW_MOCK=enabled`)에서 목이 켜지며, dev 배포에서도 시스템 설계는 목 없이 실제 API 를 쓴다. 리뷰 작성(코드 뷰어 · 코멘트 · 총평 제출 · 평가 대기), 꼬리질문 답변, 완료 화면, 리포트 화면(`/interviews/{id}/code-review-report`)까지 있다.
+백엔드가 아직 없어서 API 는 초안이고, MSW 목만 응답한다. `yarn dev:mock` 과 `NEXT_PUBLIC_CODE_REVIEW_MOCK=enabled` 를 넣은 빌드에서 목이 켜진다. 지금은 어느 배포에도 이 값을 넣지 않는다. 이 값만 켠 빌드에서는 시스템 설계가 목 없이 실제 API 를 쓴다. 리뷰 작성(코드 뷰어 · 코멘트 · 총평 제출 · 평가 대기), 꼬리질문 답변, 완료 화면, 리포트 화면(`/interviews/{id}/code-review-report`)까지 있다.
 
 | 파일 | 역할 |
 |------|------|
 | `api/index.ts` | API(`/interviews/code-review/...`). 리뷰와 꼬리질문 답변은 202 로 받고 1초마다 폴링한다(리뷰와 1~2번째 답변은 30번, 마지막 답변은 90번). 타입은 `@kokomen/types` 의 `interviews/codeReview.ts` |
 | `utils/splitCodeLines.ts` | 줄 번호 기준(`code.split("\n")`, 1부터). 코드 뷰어와 목의 줄 범위 검증이 같은 함수를 쓴다 |
-| `constants.ts` | 최대 질문 수 · 토큰 수 · 입력 상한 · 노출 여부(`IS_CODE_REVIEW_AVAILABLE`, `NEXT_PUBLIC_API_MOCKING` 이나 `NEXT_PUBLIC_CODE_REVIEW_MOCK` 이 켜진 빌드에서만 true) · 리포트 경로(`getCodeReviewReportPath`)와 면접실 경로(`getCodeReviewRoomPath`). 경로를 적는 곳은 여기뿐이다 |
+| `constants.ts` | 최대 질문 수 · 토큰 수 · 입력 상한 · 노출 여부(`IS_CODE_REVIEW_AVAILABLE`, `NEXT_PUBLIC_CODE_REVIEW_ENABLED=true` 인 빌드나 `NEXT_PUBLIC_API_MOCKING` 이 켜진 개발 서버에서만 true. 지금은 모든 배포에서 false) · 리포트 경로(`getCodeReviewReportPath`)와 면접실 경로(`getCodeReviewRoomPath`). 경로를 적는 곳은 여기뿐이다 |
 | `components/codeReviewRoom.tsx` | 면접실(stage 배치). 페이지에서 dynamic import 해서 기본 면접에 싣지 않는다 |
 | `components/reviewSubmitModal.tsx` | 제출 확인 모달(제출한 뒤에는 코멘트와 총평을 고칠 수 없다) |
 | `components/codeReviewReport.tsx` | 리포트 화면(`CodeReviewReportView`). 페이지는 `pages/interviews/[interviewId]/code-review-report.tsx`(SEO noindex) |

@@ -62,8 +62,8 @@ jobs:
             NEXT_PUBLIC_GRAPHQL_URL=https://api-dev.kokomen.kr/api/v3/graphql
             # 시스템 설계 면접은 dev 백엔드에만 있어서 dev 배포에서만 연다. 운영(deploy.yml)에는 넣지 않는다
             NEXT_PUBLIC_SYSTEM_DESIGN_ENABLED=true
-            # 코드 리뷰 면접은 백엔드가 아직 없어서 dev 에서도 MSW 목으로 연다(시스템 설계 목은 켜지 않는다). 백엔드가 생기면 이 줄을 지우고 ENABLED 방식으로 바꾼다. 운영(deploy.yml)에는 넣지 않는다
-            NEXT_PUBLIC_CODE_REVIEW_MOCK=enabled
+            # 코드 리뷰 면접은 NEXT_PUBLIC_CODE_REVIEW_ENABLED 로 제어한다. 지금은 넣지 않아서 면접 메인에서 "준비 중"으로 막힌다.
+            # 다시 열려면 NEXT_PUBLIC_CODE_REVIEW_ENABLED=true 를 넣는다. 백엔드가 없으면 NEXT_PUBLIC_CODE_REVIEW_MOCK=enabled 도 함께 넣어서 목으로 응답하게 한다
       - name: Build summary
         run: |
           echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
