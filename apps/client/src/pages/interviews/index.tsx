@@ -4,7 +4,7 @@ import {
   GetServerSidePropsResult,
   InferGetServerSidePropsType
 } from "next";
-import { JSX, useEffect, useState } from "react";
+import { JSX } from "react";
 import Header from "@/shared/header";
 import { withCheckInServer } from "@/utils/auth";
 import { getUserInfo } from "@/domains/auth/api";
@@ -15,14 +15,13 @@ import RankCard, {
   RANK_CARD_SIZE
 } from "@/domains/members/components/rankCard";
 import { SEO } from "@/shared/seo";
-import { Button, Modal, TextButton } from "@kokomen/ui";
+import { TextButton } from "@kokomen/ui";
 import { CamelCasedProperties, Rank, UserInfo } from "@kokomen/types";
 import { Footer } from "@/shared/footer";
 import useExtendedRouter from "@/hooks/useExtendedRouter";
 import { getRankList } from "@/domains/members/api";
 import GuestInterviewModal from "@/domains/interview/components/guestInterviewModal";
 import { useModal } from "@kokomen/utils";
-import Image from "next/image";
 import { captureButtonEvent } from "@/utils/analytics";
 
 function InfoCard({
@@ -64,23 +63,6 @@ export default function InterviewMainPage({
     closeModal: closeGuestModal
   } = useModal();
 
-  const GUEST_WELCOME_KEY = "kokomen_guest_welcome_shown";
-  const ONE_DAY_MS = 86400000;
-  const [showWelcome, setShowWelcome] = useState(false);
-
-  useEffect(() => {
-    if (!userInfo) {
-      const lastShown = localStorage.getItem(GUEST_WELCOME_KEY);
-      if (!lastShown || Date.now() - Number(lastShown) >= ONE_DAY_MS) {
-        setShowWelcome(true);
-      }
-    }
-  }, [userInfo]);
-
-  const closeWelcome = () => {
-    setShowWelcome(false);
-    localStorage.setItem(GUEST_WELCOME_KEY, Date.now().toString());
-  };
   return (
     <>
       <SEO
@@ -160,42 +142,6 @@ export default function InterviewMainPage({
             data-full-width-responsive="true"
           ></ins>
         </main>
-        {showWelcome && (
-          <Modal
-            isOpen={showWelcome}
-            onClose={closeWelcome}
-            title="환영합니다!"
-            size="xl"
-            backdropClose
-            transparentBackdrop
-          >
-            <div className="space-y-4 text-center">
-              <Image
-                src="/kokobot/interview_induction.png"
-                alt="interview_induction"
-                width={1100}
-                height={740}
-                className="w-full"
-              />
-              <div className="space-y-2">
-                <p className="text-xl font-medium text-text-primary">
-                  비회원으로 모의면접을 이용해 보세요!
-                </p>
-                <p className="text-base text-text-secondary">
-                  로그인 없이도 데모 면접을 체험할 수 있어요.
-                </p>
-              </div>
-              <Button
-                variant="primary"
-                size="large"
-                className="w-full font-semibold"
-                onClick={closeWelcome}
-              >
-                확인
-              </Button>
-            </div>
-          </Modal>
-        )}
         <Footer />
       </div>
     </>
