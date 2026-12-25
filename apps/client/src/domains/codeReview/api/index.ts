@@ -14,7 +14,7 @@ import {
  * 코드 리뷰 면접 API 모듈이다. 명세는 백엔드 작업 전에 만든 초안이다(타입: @kokomen/types 의 interviews/codeReview.ts).
  * 오류 본문은 { message } 이고, 문구를 그대로 사용자에게 보여 준다.
  *
- * yarn dev:mock 과 dev 배포(NEXT_PUBLIC_CODE_REVIEW_MOCK)에서는 MSW 목(src/mocks/handlers/codeReview.ts)이 대신 응답한다.
+ * yarn dev:mock 과 NEXT_PUBLIC_CODE_REVIEW_MOCK 을 켠 빌드에서는 MSW 목(src/mocks/handlers/codeReview.ts)이 대신 응답한다.
  */
 const BASE_PATH: string = "/interviews/code-review";
 
