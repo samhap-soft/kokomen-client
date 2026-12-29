@@ -5,13 +5,13 @@ import {
   User as UserIcon,
   X
 } from "lucide-react";
-import Image from "next/image";
 import Link from "next/link";
 import React, { JSX, useEffect, useRef, useState } from "react";
 import { Button, Gnb, GnbMenuItem, GnbProfileButton } from "@kokomen/ui";
 import { useLogout } from "@/hooks/useLogout";
 import { UserInfo } from "@kokomen/types";
 import useExtendedRouter from "@/hooks/useExtendedRouter";
+import BrandLogo from "./brandLogo";
 
 interface HeaderProps {
   user: UserInfo | null;
@@ -118,7 +118,8 @@ const DesktopProfileDropdown = ({ user }: HeaderProps) => {
 
   return (
     <div className="relative">
-      <GnbProfileButton onClick={handleUserClick} />
+      {/* block 래퍼 안의 inline-flex 는 baseline 여백이 생겨 바 높이가 70을 넘는다. */}
+      <GnbProfileButton className="flex" onClick={handleUserClick} />
 
       {/* 드롭다운 메뉴. Figma GNB 명세에는 없는 앱 확장이다. */}
       <div
@@ -128,7 +129,7 @@ const DesktopProfileDropdown = ({ user }: HeaderProps) => {
           height: isOpen ? `${desktopDropdownHeight}px` : "0px"
         }}
       >
-        <div className="px-16 py-3 border-b border-gray-100">
+        <div className="px-4 py-3 border-b border-gray-100">
           <p className="text-sm font-medium text-gray-900">{user?.nickname}</p>
           {user ? (
             <p className="text-xs text-gray-500 mt-1">환영합니다!</p>
@@ -142,7 +143,7 @@ const DesktopProfileDropdown = ({ user }: HeaderProps) => {
           <Button
             variant="none"
             onClick={() => router.push("/dashboard")}
-            className="flex items-center gap-3 w-full px-8 py-2 text-sm text-text-primary hover:bg-primary-3 transition-colors duration-150 justify-start rounded-none"
+            className="flex items-center gap-3 w-full px-2 py-2 text-sm text-text-primary hover:bg-primary-3 transition-colors duration-150 justify-start rounded-none"
           >
             <LayoutDashboard size={10} />
             마이페이지
@@ -150,7 +151,7 @@ const DesktopProfileDropdown = ({ user }: HeaderProps) => {
           <Button
             variant="none"
             onClick={logout}
-            className="flex items-center gap-3 w-full px-8 py-2 text-sm text-text-primary hover:bg-primary-3 transition-colors duration-150 justify-start rounded-none"
+            className="flex items-center gap-3 w-full px-2 py-2 text-sm text-text-primary hover:bg-primary-3 transition-colors duration-150 justify-start rounded-none"
           >
             <LogOut size={10} />
             로그아웃
@@ -278,13 +279,7 @@ const Header = ({ user }: HeaderProps): JSX.Element => {
         <Gnb
           logo={
             <Link href="/" className="flex items-center">
-              <Image
-                src="/logo.svg"
-                alt="꼬꼬면 로고"
-                width={148}
-                height={50}
-                priority
-              />
+              <BrandLogo />
             </Link>
           }
           profile={<DesktopProfileDropdown user={user} />}
@@ -312,14 +307,7 @@ const Header = ({ user }: HeaderProps): JSX.Element => {
             href="/"
             className="flex items-center transition-transform duration-200 hover:scale-105"
           >
-            <Image
-              src="/logo.svg"
-              alt="꼬꼬면 로고"
-              width={160}
-              height={40}
-              priority
-              className="h-10 w-auto"
-            />
+            <BrandLogo />
           </Link>
           <MobileProfileDropdown user={user} />
         </div>

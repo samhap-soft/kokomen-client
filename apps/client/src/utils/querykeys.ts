@@ -18,14 +18,18 @@ interface InterviewHistoryParams {
 }
 
 type InterviewHistoryMethods = {
-  infinite: (
-    filters: [InterviewHistoryParams["sort"], InterviewHistoryParams["range"]]
+  page: (
+    filters: [
+      InterviewHistoryParams["sort"],
+      InterviewHistoryParams["range"],
+      number
+    ]
   ) => QueryKey;
 };
 const interviewHistoryKeys: QueryKeyFactory<InterviewHistoryMethods> = {
   all: ["interviewHistory"] as const,
-  infinite: (filters: string[]): QueryKey =>
-    [...interviewHistoryKeys.all, "infinite", ...filters] as const
+  page: (filters: (string | number)[]): QueryKey =>
+    [...interviewHistoryKeys.all, "page", ...filters] as const
 };
 
 // 인터뷰 관련 도메인
@@ -44,6 +48,32 @@ const interviewKeys: QueryKeyFactory<InterviewMethods> = {
     [...interviewKeys.all, id] as const,
   byInterviewIdAndQuestionId: (id: number, questionId: number): QueryKey =>
     [...interviewKeys.all, id, questionId] as const
+};
+
+// 시스템 설계 면접 (API 초안, 백엔드 작업 전에는 MSW 목으로 동작)
+type SystemDesignMethods = {
+  byInterviewId: (id: number | string) => QueryKey;
+  reportByInterviewId: (id: number | string) => QueryKey;
+};
+const systemDesignKeys: QueryKeyFactory<SystemDesignMethods> = {
+  all: ["systemDesign"] as const,
+  byInterviewId: (id: number | string): QueryKey =>
+    [...systemDesignKeys.all, id] as const,
+  reportByInterviewId: (id: number | string): QueryKey =>
+    [...systemDesignKeys.all, id, "report"] as const
+};
+
+// 코드 리뷰 면접이다. API 가 초안이므로 백엔드 작업 전에는 MSW 목으로 동작한다
+type CodeReviewMethods = {
+  byInterviewId: (id: number | string) => QueryKey;
+  reportByInterviewId: (id: number | string) => QueryKey;
+};
+const codeReviewKeys: QueryKeyFactory<CodeReviewMethods> = {
+  all: ["codeReview"] as const,
+  byInterviewId: (id: number | string): QueryKey =>
+    [...codeReviewKeys.all, id] as const,
+  reportByInterviewId: (id: number | string): QueryKey =>
+    [...codeReviewKeys.all, id, "report"] as const
 };
 
 // 인터뷰 루트 질문 관련 도메인
@@ -168,6 +198,8 @@ const adminQuestionKeys: QueryKeyFactory<AdminQuestionMethods> = {
 export {
   interviewHistoryKeys,
   interviewKeys,
+  systemDesignKeys,
+  codeReviewKeys,
   interviewQuestionKeys,
   memberKeys,
   archiveKeys,
@@ -186,5 +218,7 @@ export {
   type ResumeAnalysisMethods,
   type AdminQuestionMethods,
   type AdminPaymentMethods,
-  type InterviewQuestionMethods
+  type InterviewQuestionMethods,
+  type SystemDesignMethods,
+  type CodeReviewMethods
 };

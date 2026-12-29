@@ -2,6 +2,9 @@ import Head from "next/head";
 import Script from "next/script";
 import { JSX, ReactNode } from "react";
 
+// og 이미지를 교체하면 숫자를 올려서 공유 미리보기 캐시를 무효화합니다.
+const OG_IMAGE_VERSION: number = 2;
+
 type SEOprops = {
   title?: string;
   description?: string;
@@ -54,35 +57,27 @@ export const SEO = ({
         />
         <meta
           property="og:image"
-          content={image ? `og${image}` : "/og/main.png"}
+          content={`${process.env.NEXT_PUBLIC_BASE_URL}/og${image ?? "/main.png"}?v=${OG_IMAGE_VERSION}`}
         />
         <meta
-          name="og:url"
+          property="og:url"
           content={`${process.env.NEXT_PUBLIC_BASE_URL}${pathname}`}
         />
-        <meta name="og:type" content="website" />
-        <meta name="og:locale" content="ko_KR" />
-        <meta name="og:site_name" content="꼬꼬면" />
+        <meta property="og:type" content="website" />
+        <meta property="og:locale" content="ko_KR" />
+        <meta property="og:site_name" content="꼬꼬면" />
+        <meta name="mobile-web-app-capable" content="yes" />
+        <meta name="apple-touch-fullscreen" content="yes" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="robots" content={robots ?? "noindex, nofollow"} />
-        <link rel="icon" href="/favicon.ico" />
+        <meta name="theme-color" content="#000000" />
         <link
           rel="apple-touch-icon"
           sizes="180x180"
           href="/apple-touch-icon.png"
         />
-        <link
-          rel="icon"
-          type="image/png"
-          sizes="32x32"
-          href="/favicon-32x32.png"
-        />
-        <link
-          rel="icon"
-          type="image/png"
-          sizes="16x16"
-          href="/favicon-16x16.png"
-        />
+        <link rel="icon" href="/favicon.ico" />
+        <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
         <link rel="manifest" href="/site.webmanifest" />
         <meta
           name="google-site-verification"

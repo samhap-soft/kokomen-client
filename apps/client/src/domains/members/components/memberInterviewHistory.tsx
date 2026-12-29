@@ -1,10 +1,9 @@
-import { Select } from "@kokomen/ui";
+import { HeartFilledIcon, HeartIcon, Select } from "@kokomen/ui";
 import {
   Calendar,
   ChevronLeft,
   ChevronRight,
   Eye,
-  Heart,
   TrendingUp,
   Trophy
 } from "lucide-react";
@@ -103,12 +102,18 @@ export default function InterviewHistory({
                           interview.interviewAlreadyLiked && "text-volcano-6"
                         }`}
                       >
-                        <Heart className="w-4 h-4" />
+                        {interview.interviewAlreadyLiked ? (
+                          <HeartFilledIcon size={16} />
+                        ) : (
+                          <HeartIcon size={16} />
+                        )}
                         {interview.interviewLikeCount}
                       </div>
                     </div>
                   </div>
 
+                  {/* 시스템 설계 면접은 공개 기록 화면이 아직 없다 */}
+                  {interview.interviewType !== "SYSTEM_DESIGN" && (
                   <div className="md:ml-4 md:w-auto w-full">
                     <Link
                       onClick={() => {
@@ -127,6 +132,7 @@ export default function InterviewHistory({
                       인터뷰 조회하기
                     </Link>
                   </div>
+                  )}
                 </div>
               </div>
             ))}

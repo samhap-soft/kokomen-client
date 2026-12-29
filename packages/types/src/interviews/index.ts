@@ -164,3 +164,5 @@ export type {
   RootQuestionType
 };
 export * from "./resumeBasedInterview";
+export * from "./systemDesign";
+export * from "./codeReview";

@@ -29,10 +29,9 @@ describe("ChangeNickname 컴포넌트 테스트", () => {
     renderWithProviders(<ChangeNickname userInfo={mockUserInfo} />);
 
     expect(screen.getByText("닉네임 변경")).toBeInTheDocument();
-    expect(
-      screen.getByText("새로운 닉네임으로 변경할 수 있습니다")
-    ).toBeInTheDocument();
     expect(screen.getByText("현재 닉네임")).toBeInTheDocument();
+    expect(screen.getByText("새 닉네임")).toBeInTheDocument();
+    expect(screen.getByText("다시 생성")).toBeInTheDocument();
     expect(screen.getByText("테스트유저")).toBeInTheDocument();
     expect(screen.getByText("저장하기")).toBeInTheDocument();
   });
@@ -228,27 +227,23 @@ describe("Withdrawal 컴포넌트 테스트", () => {
     renderWithProviders(<Withdrawal />);
 
     expect(screen.getByText("회원 탈퇴")).toBeInTheDocument();
-    expect(
-      screen.getByText("계정을 영구적으로 삭제할 수 있습니다")
-    ).toBeInTheDocument();
-    expect(screen.getByText("주의사항")).toBeInTheDocument();
-    expect(screen.getByText("탈퇴 전 확인사항")).toBeInTheDocument();
+    expect(screen.getByText("탈퇴 후에는 복구할 수 없어요")).toBeInTheDocument();
+    expect(screen.getByText("꼭 확인해 주세요")).toBeInTheDocument();
     expect(screen.getByText("회원 탈퇴 진행")).toBeInTheDocument();
+    expect(screen.getByText("돌아가기")).toBeInTheDocument();
   });
 
   it("주의사항이 올바르게 표시됩니다", () => {
     renderWithProviders(<Withdrawal />);
 
     expect(
-      screen.getByText(
-        /회원 탈퇴 시 개인정보는 삭제되지만, 면접 기록은 삭제되지 않습니다/
-      )
+      screen.getByText(/개인정보는 삭제되지만, 면접 기록은 삭제되지 않습니다/)
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/점수, 랭킹 등 개인 정보가 모두 삭제됩니다/)
+      screen.getByText(/누적 점수와 랭킹 정보는 삭제됩니다/)
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/탈퇴 후에는 복구가 불가능합니다/)
+      screen.getByText(/탈퇴한 계정은 복구할 수 없습니다/)
     ).toBeInTheDocument();
   });
 
@@ -300,7 +295,7 @@ describe("Withdrawal 컴포넌트 테스트", () => {
   it("올바른 확인 텍스트 입력 후 탈퇴 확인 버튼을 클릭하면 API가 호출됩니다", async () => {
     server.use(
       http.delete(
-        `${process.env.NEXT_PUBLIC_API_BASE_URL}/auth/kakao-withdraw`,
+        `${process.env.NEXT_PUBLIC_API_BASE_URL}/auth/withdraw`,
         async () => {
           return HttpResponse.json({});
         }
@@ -329,7 +324,7 @@ describe("Withdrawal 컴포넌트 테스트", () => {
   it("API 호출 시 로딩 모달이 표시됩니다", async () => {
     server.use(
       http.delete(
-        `${process.env.NEXT_PUBLIC_API_BASE_URL}/auth/kakao-withdraw`,
+        `${process.env.NEXT_PUBLIC_API_BASE_URL}/auth/withdraw`,
         async () => {
           await delay(100);
           return HttpResponse.json({});
@@ -362,7 +357,7 @@ describe("Withdrawal 컴포넌트 테스트", () => {
   it("API 호출 성공 시 성공 모달이 표시됩니다", async () => {
     server.use(
       http.delete(
-        `${process.env.NEXT_PUBLIC_API_BASE_URL}/auth/kakao-withdraw`,
+        `${process.env.NEXT_PUBLIC_API_BASE_URL}/auth/withdraw`,
         async () => {
           return HttpResponse.json({});
         }
@@ -397,7 +392,7 @@ describe("Withdrawal 컴포넌트 테스트", () => {
   it("성공 모달에서 확인 버튼을 클릭하면 홈페이지로 이동합니다", async () => {
     server.use(
       http.delete(
-        `${process.env.NEXT_PUBLIC_API_BASE_URL}/auth/kakao-withdraw`,
+        `${process.env.NEXT_PUBLIC_API_BASE_URL}/auth/withdraw`,
         async () => {
           return HttpResponse.json({});
         }
@@ -432,7 +427,7 @@ describe("Withdrawal 컴포넌트 테스트", () => {
   it("API 호출 실패 시 로딩 모달이 닫힙니다", async () => {
     server.use(
       http.delete(
-        `${process.env.NEXT_PUBLIC_API_BASE_URL}/auth/kakao-withdraw`,
+        `${process.env.NEXT_PUBLIC_API_BASE_URL}/auth/withdraw`,
         async () => {
           return HttpResponse.json(
             { message: "탈퇴 처리에 실패했습니다." },

@@ -4,15 +4,33 @@ import { isAxiosError } from "axios";
 import { startNewInterview } from "../api";
 import { captureFormSubmitEvent } from "@/utils/analytics";
 import { createCustomInterview } from "@/domains/interview/api/questions";
+import { startCodeReviewInterview } from "@/domains/codeReview/api";
+import { getCodeReviewRoomPath } from "@/domains/codeReview/constants";
+import { startSystemDesignInterview } from "@/domains/systemDesign/api";
 import useExtendedRouter from "@/hooks/useExtendedRouter";
-import { InterviewMode, RootQuestionType } from "@kokomen/types";
+import {
+  InterviewMode,
+  RootQuestionType
+} from "@kokomen/types";
 
 type CreateCustomInterviewVariables = {
   rootQuestionId: number;
   maxQuestionCount: number;
   mode: InterviewMode;
   questionType?: RootQuestionType;
+  /** 면접실 헤더에 분야 이름을 보여주려고 쿼리로 넘긴다 */
+  category: string;
 };
+
+const buildRoomSearch = (params: Record<string, string>): string =>
+  new URLSearchParams(params).toString();
+
+const CREATE_FAILURE_FALLBACK_MESSAGE = "잠시 후 다시 시도해주세요.";
+
+/** 서버가 message 를 주지 않거나 응답 자체가 없으면 기본 문구를 쓴다 */
+const getCreateFailureDescription = (error: unknown): string =>
+  (isAxiosError(error) ? error.response?.data?.message : undefined) ||
+  CREATE_FAILURE_FALLBACK_MESSAGE;
 
 const useInterviewCreateMutation = ({
   onMutate
@@ -37,7 +55,10 @@ const useInterviewCreateMutation = ({
     onSuccess: (data, variables) => {
       router.push({
         pathname: `/interviews/${data.interview_id}`,
-        search: `mode=${variables.mode}`
+        search: buildRoomSearch({
+          mode: variables.mode,
+          category: variables.category
+        })
       });
     },
     onError: (error) => {
@@ -71,6 +92,8 @@ const useInterviewCreateMutation = ({
     mutationFn: ({
       // eslint-disable-next-line no-unused-vars
       questionType: _questionType,
+      // eslint-disable-next-line no-unused-vars
+      category: _category,
       ...payload
     }: CreateCustomInterviewVariables) => createCustomInterview(payload),
     onMutate: (data) => {
@@ -86,13 +109,13 @@ const useInterviewCreateMutation = ({
       });
     },
     onSuccess: (data, variables) => {
-      const search =
-        variables.questionType === "CODE"
-          ? `mode=${variables.mode}&type=CODE`
-          : `mode=${variables.mode}`;
       router.push({
         pathname: `/interviews/${data.interview_id}`,
-        search
+        search: buildRoomSearch({
+          mode: variables.mode,
+          ...(variables.questionType === "CODE" ? { type: "CODE" } : {}),
+          category: variables.category
+        })
       });
     },
     onError: (error) => {
@@ -118,9 +141,58 @@ const useInterviewCreateMutation = ({
     },
     retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 30000)
   });
+  const createSystemDesignInterviewMutation = useMutation({
+    mutationFn: () => startSystemDesignInterview(),
+    onMutate: () => {
+      captureFormSubmitEvent({
+        name: "startNewInterview",
+        properties: { interviewType: "SYSTEM_DESIGN" }
+      });
+    },
+    onSuccess: (data) => {
+      router.push({
+        pathname: `/interviews/${data.interview_id}`,
+        search: buildRoomSearch({ mode: "TEXT", type: "SYSTEM_DESIGN" })
+      });
+    },
+    onError: (error) => {
+      if (isAxiosError(error) && error.response?.status === 401) {
+        router.navigateToLogin();
+        return;
+      }
+      errorToast({
+        title: "면접 생성 실패",
+        description: getCreateFailureDescription(error)
+      });
+    }
+  });
+  const createCodeReviewInterviewMutation = useMutation({
+    mutationFn: () => startCodeReviewInterview(),
+    onMutate: () => {
+      captureFormSubmitEvent({
+        name: "startNewInterview",
+        properties: { interviewType: "CODE_REVIEW" }
+      });
+    },
+    onSuccess: (data) => {
+      router.push(getCodeReviewRoomPath(data.interview_id));
+    },
+    onError: (error) => {
+      if (isAxiosError(error) && error.response?.status === 401) {
+        router.navigateToLogin();
+        return;
+      }
+      errorToast({
+        title: "면접 생성 실패",
+        description: getCreateFailureDescription(error)
+      });
+    }
+  });
   return {
     createRandomInterviewMutation,
-    createCustomInterviewMutation
+    createCustomInterviewMutation,
+    createSystemDesignInterviewMutation,
+    createCodeReviewInterviewMutation
   };
 };
 
